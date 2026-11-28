@@ -50,6 +50,6 @@ Use the learning vocabulary naturally, with grammar that fits the passage.
 Use familiar vocabulary for contextual sentences.
 Try not to use too many unfamiliar words and grammar outside of the CEFR level.
 Keep the passage engaging; add a lot of variation.
-Preserve correct spelling. Strip away unnecessary annotative marks in the vocabulary.
+Preserve correct spelling. Strip away unnecessary annotative marks in the vocabulary, and do not add any formatting marks.
 Return only the reading passage with no introduction or explanation.
 """
