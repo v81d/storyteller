@@ -192,6 +192,22 @@ class StorytellerWindow(QDialog):
 
         modifiers_form = QFormLayout()
 
+        self.formality_combo = QComboBox()
+        self.formality_combo.addItems(
+            [
+                "Neutral",
+                "Very Informal",
+                "Informal",
+                "Polite",
+                "Formal",
+                "Very Formal",
+                "Academic",
+                "Literary",
+                "Technical",
+            ]
+        )
+        modifiers_form.addRow("Formality:", self.formality_combo)
+
         self.theme_input = QLineEdit()
         self.theme_input.setPlaceholderText("The topic of the passage (optional)")
         modifiers_form.addRow("Theme:", self.theme_input)
@@ -281,7 +297,7 @@ class StorytellerWindow(QDialog):
         self.main_splitter.addWidget(self.results_tabs)
         self.main_splitter.setStretchFactor(0, 0)
         self.main_splitter.setStretchFactor(1, 1)
-        self.main_splitter.setSizes([240, 460])
+        self.main_splitter.setSizes([280, 460])
 
         self.dictionary_popup = DictionaryPopup(self)
         self.dictionary_lookup_timer = QTimer(self)
@@ -764,6 +780,7 @@ class StorytellerWindow(QDialog):
         ]
         selected_cefr_level = self.cefr_level_combo.currentText()
         selected_passage_length = self.passage_length_input.value()
+        selected_formality = self.formality_combo.currentText()
         selected_theme = self.theme_input.text().strip()
         max_output_tokens = self.max_output_tokens
         max_familiar_words = self.max_familiar_words
@@ -792,6 +809,7 @@ class StorytellerWindow(QDialog):
                 target_language=target_language,
                 cefr_level=selected_cefr_level,
                 passage_length_words=selected_passage_length,
+                formality=selected_formality,
                 theme=selected_theme,
                 max_tokens=max_output_tokens,
                 max_familiar_words=max_familiar_words,

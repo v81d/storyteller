@@ -7,6 +7,7 @@ def build_prompt(
     target_language: str,
     cefr_level: str,
     passage_length_words: int,
+    formality: str = "Neutral",
     theme: str = "",
 ) -> str:
     """
@@ -18,6 +19,7 @@ def build_prompt(
         target_language (str): The language requested for the passage.
         cefr_level (str): The CEFR level of the passage.
         passage_length_words (int): The approximate length of the passage.
+        formality (str): The formality of the passage.
         theme (str): The theme of the passage.
 
     Returns:
@@ -41,6 +43,7 @@ def build_prompt(
 {language_instruction}
 
 Approximate length: {passage_length_words} words
+Formality: {formality}
 Theme: {passage_theme}
 
 Vocabulary the learner is already familiar with: {familiar_words}
