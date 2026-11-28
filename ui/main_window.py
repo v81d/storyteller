@@ -12,6 +12,7 @@ from aqt.qt import (
     QHeaderView,
     QLabel,
     QLineEdit,
+    QLocale,
     QPlainTextEdit,
     QPushButton,
     QScrollArea,
@@ -126,13 +127,47 @@ class StorytellerWindow(QDialog):
         generation_layout = QHBoxLayout()
 
         generation_layout.addWidget(QLabel("Language:", self))
-        self.target_language_input = QLineEdit(
-            str(self.settings.get("default_target_language", "")), self
-        )
-        self.target_language_input.setPlaceholderText(
-            "Leave blank to guess from the vocabulary"
-        )
-        generation_layout.addWidget(self.target_language_input, 1)
+
+        self.target_language_combo = QComboBox()
+        self.target_language_combo.setEditable(True)
+        self.target_language_combo.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+        self.target_language_combo.addItem("Auto-detect", "")
+
+        target_language_completer = self.target_language_combo.completer()
+        if target_language_completer is not None:
+            target_language_completer.setFilterMode(Qt.MatchFlag.MatchContains)
+            target_language_completer.setCaseSensitivity(
+                Qt.CaseSensitivity.CaseInsensitive
+            )
+
+        for name, code in self._get_available_languages():
+            self.target_language_combo.addItem(name, code)
+
+        configured_language = str(
+            self.settings.get("default_target_language", "")
+        ).strip()
+
+        # auto-select the configured language
+        if configured_language:
+            selected_index = -1
+
+            for i in range(1, self.target_language_combo.count()):
+                item_name = self.target_language_combo.itemText(i)
+                item_code = str(self.target_language_combo.itemData(i))
+
+                if configured_language.casefold() in (
+                    item_name.casefold(),
+                    item_code.casefold(),
+                ):
+                    selected_index = i
+                    break
+
+            if selected_index >= 0:
+                self.target_language_combo.setCurrentIndex(selected_index)
+            else:
+                self.target_language_combo.setEditText(configured_language)
+
+        generation_layout.addWidget(self.target_language_combo, 1)
 
         generation_layout.addWidget(QLabel("CEFR Level:", self))
         self.cefr_level_combo = QComboBox(self)
@@ -269,7 +304,9 @@ class StorytellerWindow(QDialog):
             self._on_dictionary_lookup_timeout,
         )
         qconnect(self.results_tabs.currentChanged, self._on_results_tab_changed)
-        qconnect(self.target_language_input.textChanged, self._update_generate_enabled)
+        qconnect(
+            self.target_language_combo.currentTextChanged, self._update_generate_enabled
+        )
 
     def _get_integer_setting(
         self,
@@ -293,6 +330,34 @@ class StorytellerWindow(QDialog):
             setting_value = default_value
 
         return max(minimum_value, min(setting_value, maximum_value))
+
+    @staticmethod
+    def _get_available_languages() -> list[tuple[str, str]]:
+        locales = QLocale.matchingLocales(
+            QLocale.Language.AnyLanguage,
+            QLocale.Script.AnyScript,
+            QLocale.Country.AnyTerritory,
+        )
+
+        languages: dict[str, tuple[str, str]] = {}
+
+        for locale in locales:
+            language = locale.language()
+
+            # invalid languages
+            if language in (QLocale.Language.C, QLocale.Language.AnyLanguage):
+                continue
+
+            name = QLocale.languageToString(language).strip()
+            code = QLocale.languageToCode(language).strip()
+
+            if name and code:
+                languages.setdefault(
+                    name.casefold(),
+                    (name, code),
+                )
+
+        return sorted(languages.values(), key=lambda item: item[0].casefold())
 
     def _populate_decks(self):
         self.deck_combo.addItem("Choose a deck...", None)
@@ -689,7 +754,11 @@ class StorytellerWindow(QDialog):
         assessments = self._vocabulary_assessments
         deck_id = self._selected_deck_id()
         field_name = self.field_combo.currentData()
-        target_language = self.target_language_input.text().strip()
+
+        target_language = self.target_language_combo.currentText().strip()
+
+        if target_language == "Auto-detect":
+            target_language = ""
 
         if not assessments or deck_id is None or field_name is None:
             return
