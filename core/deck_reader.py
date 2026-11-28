@@ -5,6 +5,12 @@ from anki.decks import DeckId
 from anki.notes import NoteId
 from anki.utils import strip_html
 
+from .difficulty import (
+    CardProgress,
+    FamiliarityEstimate,
+    estimate_vocabulary_familiarity,
+)
+
 SUSPENDED_QUEUE = -1
 
 
@@ -73,4 +79,59 @@ def get_deck_vocabulary(
     return sorted(vocabulary, key=str.casefold)
 
 
-# TODO: create function to get the familiarity scores of all deck vocab
+def assess_deck_vocabulary(
+    collection: Collection, deck_id: int, field_name: str
+) -> dict[str, FamiliarityEstimate]:
+    """
+    Get the vocabulary items with familiarity scores from the user's review progress.
+
+    Args:
+        collection (Collection): The collection with the selected deck.
+        deck_id (int): The ID of the selected deck.
+        field_name (str): The name of the field.
+
+    Returns:
+        dict[str, FamiliarityEstimate]: The familiarity of each vocabulary item.
+    """
+
+    vocabulary_word_by_note_id: dict[NoteId, str | None] = {}
+    card_progress_by_word: dict[str, list[CardProgress]] = {}
+
+    for card_id in collection.decks.cids(DeckId(deck_id), children=True):
+        card = collection.get_card(card_id)
+
+        # skip suspended cards
+        if int(card.queue) == SUSPENDED_QUEUE:
+            continue
+
+        note_id = card.nid
+        if note_id not in vocabulary_word_by_note_id:
+            # add new unique word to map
+            note = collection.get_note(note_id)
+            if field_name in note:
+                vocabulary_word = strip_html(note[field_name]).strip()
+                vocabulary_word_by_note_id[note_id] = vocabulary_word or None
+            else:
+                vocabulary_word_by_note_id[note_id] = None
+
+        vocabulary_word = vocabulary_word_by_note_id[note_id]
+        if not vocabulary_word:
+            continue
+
+        # get the progress list for the vocab (or create one) and add a CardProgress instance to it
+        card_progress_by_word.setdefault(vocabulary_word, []).append(
+            CardProgress(
+                review_count=int(card.reps),
+                lapse_count=int(card.lapses),
+                interval_days=max(float(card.ivl), 0.0),
+                queue=int(card.queue),
+            )
+        )
+
+    # TODO: sort by familarity?
+    return {
+        vocabulary_word: estimate_vocabulary_familiarity(card_progress_records)
+        for vocabulary_word, card_progress_records in sorted(
+            card_progress_by_word.items(), key=lambda entry: entry[0].casefold()
+        )
+    }
