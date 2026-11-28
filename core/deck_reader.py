@@ -1,3 +1,4 @@
+import unicodedata
 from collections.abc import Sequence
 from threading import Event
 
@@ -13,6 +14,15 @@ from .difficulty import (
 )
 
 SUSPENDED_QUEUE = -1
+
+
+def clean_string(value: str) -> str:
+    normalized_word = unicodedata.normalize("NFD", value.casefold())
+    return "".join(
+        char
+        for char in normalized_word
+        if not unicodedata.category(char).startswith("M")  # skip all marks
+    )
 
 
 def _get_note_ids_for_deck(
@@ -159,11 +169,12 @@ def get_deck_dictionary_entries(
         dict[str, list[dict[str, str]]]: The field values of each word.
     """
 
-    cleaned_words = {
-        vocabulary_word.strip().casefold()
-        for vocabulary_word in selected_vocabulary
-        if vocabulary_word.strip()
-    }
+    cleaned_words: set[str] = set()
+    for selected_word in selected_vocabulary:
+        cleaned_word = clean_string(selected_word)
+        if cleaned_word:
+            cleaned_words.add(cleaned_word)
+
     if not cleaned_words:
         return {}
 
@@ -192,7 +203,7 @@ def get_deck_dictionary_entries(
             continue
 
         vocabulary_value = strip_html(note[source_field_name]).strip()
-        cleaned_vocabulary_value = vocabulary_value.casefold()
+        cleaned_vocabulary_value = clean_string(vocabulary_value)
         if cleaned_vocabulary_value not in matching_entries:
             continue
 

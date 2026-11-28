@@ -30,6 +30,7 @@ from aqt.qt import (
 
 from ..core.deck_reader import (
     assess_deck_vocabulary,
+    clean_string,
     get_deck_dictionary_entries,
     get_deck_fields,
 )
@@ -418,13 +419,11 @@ class StorytellerWindow(QDialog):
 
     def _selected_passage_words(self) -> list[str]:
         selected_text = self._get_selected_passage_text()
-        selected_words = re.findall(
-            r"[^\W_]+(?:['’][^\W_]+)*", selected_text
-        )  # BUG: doesn't really work properly for all languages
+        selected_words = re.findall(r"[^\W_]+(?:['’][^\W_]+)*", selected_text)
         unique_words = []
         seen_words = set()
         for selected_word in selected_words:
-            cleaned_word = selected_word.casefold()
+            cleaned_word = clean_string(selected_word)
             if cleaned_word not in seen_words:
                 unique_words.append(selected_word)
                 seen_words.add(cleaned_word)
