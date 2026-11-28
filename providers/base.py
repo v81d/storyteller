@@ -13,6 +13,3 @@ class ProviderError(RuntimeError):
 class BaseProvider:
     def generate(self, prompt: str, max_tokens: int = 16384) -> str:
         raise NotImplementedError("Provider subclasses must implement generate().")
-
-
-# TODO: add https://oai.aihorde.net as a secondary provider

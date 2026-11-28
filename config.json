@@ -1,7 +1,5 @@
 {
-  "provider": "kilo",
-  "model": "baidu/ernie-5.5-flash-preview:free",
-  "reasoning_effort": "none",
+  "provider": "Kilo",
   "request_timeout_seconds": 90,
   "max_output_tokens": 16384,
   "max_familiar_words": 80,

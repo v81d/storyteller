@@ -35,7 +35,7 @@ from ..core.deck_reader import (
 )
 from ..core.difficulty import FamiliarityCategory, FamiliarityEstimate
 from ..core.generator import generate_reading_passage
-from ..providers.kilo import KiloProvider
+from ..providers import PROVIDERS
 from .dictionary_popup import DictionaryPopup
 
 
@@ -52,18 +52,6 @@ class StorytellerWindow(QDialog):
 
         self.settings = settings or {}
         self.provider_name = str(self.settings.get("provider", "kilo"))
-        self.model_id = (
-            str(self.settings.get("model", KiloProvider.DEFAULT_MODEL_ID)).strip()
-            or KiloProvider.DEFAULT_MODEL_ID
-        )
-        self.reasoning_effort = (
-            str(
-                self.settings.get(
-                    "reasoning_effort", KiloProvider.DEFAULT_REASONING_EFFORT
-                )
-            ).strip()
-            or KiloProvider.DEFAULT_REASONING_EFFORT
-        )
         self.request_timeout_seconds = self._get_integer_setting(
             "request_timeout_seconds", 90, 1, 300
         )
@@ -108,24 +96,41 @@ class StorytellerWindow(QDialog):
         controls_layout.addWidget(self.scroll_area, 1)
         self.main_splitter.addWidget(controls_panel)
 
-        layout = QVBoxLayout(scroll_content)
-        layout.setSpacing(10)
+        settings_layout = QVBoxLayout(scroll_content)
+        settings_layout.setSpacing(10)
 
-        self.deck_combo = QComboBox(self)
-        self.field_combo = QComboBox(self)
-        self.field_combo.addItem("Choose a field...", None)
-        self.field_combo.setEnabled(False)
+        api_layout = QHBoxLayout()
+
+        api_layout.addWidget(QLabel("Provider:"))
+        self.provider_combo = QComboBox()
+        self.provider_combo.addItems(PROVIDERS.keys())  # names of providers
+        api_layout.addWidget(self.provider_combo, 1)
+
+        api_layout.addWidget(QLabel("Model:"))
+        self.model_combo = QComboBox()
+        self.model_combo.addItem("Choose a model...", None)
+        self.model_combo.setEnabled(False)
+        api_layout.addWidget(self.model_combo, 1)
+
+        settings_layout.addLayout(api_layout)
 
         deck_field_layout = QHBoxLayout()
-        deck_field_layout.addWidget(QLabel("Deck:", self))
+
+        deck_field_layout.addWidget(QLabel("Deck:"))
+        self.deck_combo = QComboBox()
         deck_field_layout.addWidget(self.deck_combo, 1)
-        deck_field_layout.addWidget(QLabel("Note Field:", self))
+
+        deck_field_layout.addWidget(QLabel("Note Field:"))
+        self.field_combo = QComboBox()
+        self.field_combo.addItem("Choose a field...", None)
+        self.field_combo.setEnabled(False)
         deck_field_layout.addWidget(self.field_combo, 1)
-        layout.addLayout(deck_field_layout)
+
+        settings_layout.addLayout(deck_field_layout)
 
         generation_layout = QHBoxLayout()
 
-        generation_layout.addWidget(QLabel("Language:", self))
+        generation_layout.addWidget(QLabel("Language:"))
 
         self.target_language_combo = QComboBox()
         self.target_language_combo.setEditable(True)
@@ -168,7 +173,7 @@ class StorytellerWindow(QDialog):
 
         generation_layout.addWidget(self.target_language_combo, 1)
 
-        generation_layout.addWidget(QLabel("CEFR Level:", self))
+        generation_layout.addWidget(QLabel("CEFR Level:"))
         self.cefr_level_combo = QComboBox(self)
         self.cefr_level_combo.addItems(["A1", "A2", "B1", "B2", "C1", "C2"])
         configured_cefr_level = str(self.settings.get("default_cefr_level", "A2"))
@@ -179,7 +184,7 @@ class StorytellerWindow(QDialog):
 
         generation_layout.addWidget(self.cefr_level_combo, 1)
 
-        generation_layout.addWidget(QLabel("Length:", self))
+        generation_layout.addWidget(QLabel("Length:"))
         self.passage_length_input = QSpinBox(self)
         self.passage_length_input.setRange(50, 1200)
         self.passage_length_input.setSuffix(" words")
@@ -188,7 +193,7 @@ class StorytellerWindow(QDialog):
         )
         generation_layout.addWidget(self.passage_length_input, 1)
 
-        layout.addLayout(generation_layout)
+        settings_layout.addLayout(generation_layout)
 
         modifiers_form = QFormLayout()
 
@@ -212,26 +217,26 @@ class StorytellerWindow(QDialog):
         self.theme_input.setPlaceholderText("The topic of the passage (optional)")
         modifiers_form.addRow("Theme:", self.theme_input)
 
-        layout.addLayout(modifiers_form)
+        settings_layout.addLayout(modifiers_form)
 
         button_layout = QHBoxLayout()
 
-        self.preview_button = QPushButton("Preview Vocabulary", self)
+        self.preview_button = QPushButton("Preview Vocabulary")
         self.preview_button.setEnabled(False)
         button_layout.addWidget(self.preview_button)
 
-        self.generate_button = QPushButton("Create Passage", self)
+        self.generate_button = QPushButton("Create Passage")
         self.generate_button.setEnabled(False)
         button_layout.addWidget(self.generate_button)
 
-        layout.addLayout(button_layout)
+        settings_layout.addLayout(button_layout)
 
         self.privacy_label = QLabel(
             "Free anonymous models may log prompts or store completion information. "
             "Do not include private information in any of your notes."
         )
         self.privacy_label.setWordWrap(True)
-        layout.addWidget(self.privacy_label, 0, Qt.AlignmentFlag.AlignTop)
+        settings_layout.addWidget(self.privacy_label, 0, Qt.AlignmentFlag.AlignTop)
 
         self.status_label = QLabel("Choose a deck to begin.", controls_panel)
         self.status_label.setWordWrap(True)
@@ -478,7 +483,7 @@ class StorytellerWindow(QDialog):
     def _update_generate_enabled(self, _value: str = ""):
         can_generate = (
             bool(self._vocabulary_assessments)
-            and self.provider_name == "kilo"
+            and self.provider_name in PROVIDERS.keys()
             and not self._generation_running
         )
         self.generate_button.setEnabled(can_generate)
@@ -762,7 +767,7 @@ class StorytellerWindow(QDialog):
         if not assessments or deck_id is None or field_name is None:
             return
 
-        if self.provider_name != "kilo":
+        if self.provider_name not in PROVIDERS.keys():
             self.status_label.setText(
                 f"The provider '{self.provider_name}' is not available."
             )
@@ -795,10 +800,8 @@ class StorytellerWindow(QDialog):
         self._clear_dictionary()
         self.status_label.setText("Generating the reading passage...")
 
-        provider = KiloProvider(
-            model_id=self.model_id,
-            timeout_seconds=self.request_timeout_seconds,
-            reasoning_effort=self.reasoning_effort,
+        provider = PROVIDERS[self.provider_name](
+            timeout_seconds=self.request_timeout_seconds
         )
 
         def request_passage(_collection: Collection) -> str:

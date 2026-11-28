@@ -13,15 +13,9 @@ class KiloProvider(BaseProvider):
 
     def __init__(
         self,
-        model_id: str = DEFAULT_MODEL_ID,
         timeout_seconds: float = 90,
-        reasoning_effort: str = DEFAULT_REASONING_EFFORT,
     ):
-        self.model_id = model_id.strip() or self.DEFAULT_MODEL_ID
         self.timeout_seconds = timeout_seconds
-        self.reasoning_effort = (
-            reasoning_effort.strip().lower() or self.DEFAULT_REASONING_EFFORT
-        )
 
     def generate(self, prompt: str, max_tokens: int = 16384) -> str:
         """
@@ -47,10 +41,10 @@ class KiloProvider(BaseProvider):
             raise ProviderError("The request timeout must be positive.")
 
         request_payload = {
-            "model": self.model_id,
+            "model": self.DEFAULT_MODEL_ID,
             "messages": [{"role": "user", "content": prompt}],
             "max_tokens": max_tokens,
-            "reasoning_effort": self.reasoning_effort,
+            "reasoning_effort": self.DEFAULT_REASONING_EFFORT,
             "stream": False,
         }
         request = urllib.request.Request(
