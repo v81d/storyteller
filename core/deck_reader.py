@@ -8,11 +8,19 @@ from anki.utils import strip_html
 
 from .difficulty import (
     CardProgress,
+    FamiliarityCategory,
     FamiliarityEstimate,
     estimate_vocabulary_familiarity,
 )
 
 SUSPENDED_QUEUE = -1
+
+# for sorting
+FAMILIARITY_CATEGORY_ORDER = {
+    FamiliarityCategory.UNFAMILIAR: 0,
+    FamiliarityCategory.LEARNING: 1,
+    FamiliarityCategory.FAMILIAR: 2,
+}
 
 
 def clean_string(value: str) -> str:
@@ -200,13 +208,22 @@ def assess_deck_vocabulary(
             )
         )
 
-    # TODO: sort by familarity?
-    return {
+    assessments = {
         vocabulary_word: estimate_vocabulary_familiarity(card_progress_records)
-        for vocabulary_word, card_progress_records in sorted(
-            card_progress_by_word.items(), key=lambda entry: entry[0].casefold()
-        )
+        for vocabulary_word, card_progress_records in card_progress_by_word.items()
     }
+
+    return dict(
+        sorted(
+            assessments.items(),
+            key=lambda item: (
+                FAMILIARITY_CATEGORY_ORDER[item[1].category],
+                item[1].score,
+                item[0].casefold(),
+            ),
+            reverse=True,
+        )
+    )
 
 
 def get_deck_dictionary_entries(
