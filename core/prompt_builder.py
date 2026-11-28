@@ -33,7 +33,7 @@ def build_prompt(
         f"Write a natural passage in {requested_language} at CEFR level {cefr_level}."
         if requested_language
         else (
-            f"Guess the language from the provided vocabulary and write a natural passage in that language at CEFR level {cefr_level}."
+            f"Write a natural passage in the language of the provided vocabulary at CEFR level {cefr_level}."
         )
     )
 
