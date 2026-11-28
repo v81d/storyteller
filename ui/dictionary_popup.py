@@ -1,4 +1,5 @@
 from collections.abc import Sequence
+from urllib.parse import urlencode
 
 from aqt.qt import (
     QAbstractItemView,
@@ -31,10 +32,13 @@ class DictionaryPopup(QDialog):
         self.heading_label.setStyleSheet("font-weight: bold; font-size: 14px;")
         self.popup_layout.addWidget(self.heading_label)
 
-        self.description_label = QLabel(
-            "Definitions and translations from the selected deck.", self
-        )
+        self.description_label = QLabel()
         self.description_label.setWordWrap(True)
+        self.description_label.setTextFormat(Qt.TextFormat.RichText)
+        self.description_label.setTextInteractionFlags(
+            Qt.TextInteractionFlag.LinksAccessibleByMouse
+        )
+        self.description_label.setOpenExternalLinks(True)
         self.popup_layout.addWidget(self.description_label)
 
         self.entries_table = QTableWidget(0, 3, self)
@@ -98,6 +102,7 @@ class DictionaryPopup(QDialog):
     def set_entries(
         self,
         dictionary_entries: Sequence[tuple[str, list[dict[str, str]]]],
+        search_text: str = "",
     ):
         """
         Fill the popup with entries for the recognized selected words.
@@ -108,8 +113,32 @@ class DictionaryPopup(QDialog):
 
         # TODO: the popup is really buggy - not all entries show for some reason
 
+        # update search link
+        search_terms = search_text.strip() or " ".join(
+            vocabulary_word for vocabulary_word, _ in dictionary_entries
+        )
+
+        search_url = "https://wiktionary.org/w/index.php?" + urlencode(
+            {"search": search_terms}
+        )
+        self.description_label.setText(
+            f'Search this selection on <a href="{search_url}">Wiktionary</a>.'
+        )
+
         self.entries_table.clearContents()
         self.entries_table.setRowCount(0)
+
+        if not dictionary_entries:
+            self.entries_table.setRowCount(1)
+
+            empty_message = QTableWidgetItem("No matching entries found in this deck.")
+            empty_message.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+
+            self.entries_table.setItem(0, 0, empty_message)
+            self.entries_table.setSpan(0, 0, 1, 3)
+            self.entries_table.resizeRowsToContents()
+
+            return
 
         for vocabulary_word, note_entries in dictionary_entries:
             word_rows = [

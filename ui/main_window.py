@@ -536,9 +536,12 @@ class StorytellerWindow(QDialog):
         self.dictionary_lookup_timer.start()
 
     def _on_dictionary_lookup_timeout(self):
+        selected_text = self._get_selected_passage_text()
         selected_words = self._selected_passage_words()
+
         deck_id = self._selected_deck_id()
         field_name = self.field_combo.currentData()
+
         if not selected_words or deck_id is None or field_name is None:
             return
 
@@ -575,10 +578,10 @@ class StorytellerWindow(QDialog):
                 for selected_word in selected_words
                 if entries_by_word.get(selected_word.casefold())
             ]
-            if not recognized_entries:
-                return
-
-            self.dictionary_popup.set_entries(recognized_entries)
+            self.dictionary_popup.set_entries(
+                recognized_entries,
+                search_text=selected_text,
+            )
             if not self._position_dictionary_popup():
                 return
 
