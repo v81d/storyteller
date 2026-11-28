@@ -8,7 +8,6 @@ from aqt.qt import (
     QAbstractItemView,
     QComboBox,
     QDialog,
-    QFormLayout,
     QHBoxLayout,
     QHeaderView,
     QLabel,
@@ -110,52 +109,61 @@ class StorytellerWindow(QDialog):
         self.main_splitter.addWidget(controls_panel)
 
         layout = QVBoxLayout(scroll_content)
-        layout.setContentsMargins(12, 12, 12, 12)
         layout.setSpacing(10)
-
-        form = QFormLayout()
-        form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
 
         self.deck_combo = QComboBox(self)
         self.field_combo = QComboBox(self)
         self.field_combo.addItem("Choose a field...", None)
         self.field_combo.setEnabled(False)
 
-        form.addRow("Deck:", self.deck_combo)
-        form.addRow("Note Field:", self.field_combo)
-        layout.addLayout(form)
+        deck_field_layout = QHBoxLayout()
+        deck_field_layout.addWidget(QLabel("Deck:", self))
+        deck_field_layout.addWidget(self.deck_combo, 1)
+        deck_field_layout.addWidget(QLabel("Note Field:", self))
+        deck_field_layout.addWidget(self.field_combo, 1)
+        layout.addLayout(deck_field_layout)
 
-        generation_form = QFormLayout()
-        generation_form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
+        generation_layout = QHBoxLayout()
+
+        generation_layout.addWidget(QLabel("Language:", self))
         self.target_language_input = QLineEdit(
             str(self.settings.get("default_target_language", "")), self
         )
         self.target_language_input.setPlaceholderText(
             "Leave blank to guess from the vocabulary"
         )
+        generation_layout.addWidget(self.target_language_input, 1)
 
+        generation_layout.addWidget(QLabel("CEFR Level:", self))
         self.cefr_level_combo = QComboBox(self)
         self.cefr_level_combo.addItems(["A1", "A2", "B1", "B2", "C1", "C2"])
         configured_cefr_level = str(self.settings.get("default_cefr_level", "A2"))
         configured_cefr_index = self.cefr_level_combo.findText(configured_cefr_level)
+
         if configured_cefr_index >= 0:
             self.cefr_level_combo.setCurrentIndex(configured_cefr_index)
 
+        generation_layout.addWidget(self.cefr_level_combo, 1)
+
+        generation_layout.addWidget(QLabel("Length:", self))
         self.passage_length_input = QSpinBox(self)
         self.passage_length_input.setRange(50, 1200)
         self.passage_length_input.setSuffix(" words")
         self.passage_length_input.setValue(
             self._get_integer_setting("default_passage_length_words", 200, 50, 1200)
         )
+        generation_layout.addWidget(self.passage_length_input, 1)
 
+        layout.addLayout(generation_layout)
+
+        modifiers_layout = QHBoxLayout()
+
+        modifiers_layout.addWidget(QLabel("Theme:", self))
         self.theme_input = QLineEdit(self)
         self.theme_input.setPlaceholderText("The topic of the passage (optional)")
+        modifiers_layout.addWidget(self.theme_input, 1)
 
-        generation_form.addRow("Target Language:", self.target_language_input)
-        generation_form.addRow("Difficulty:", self.cefr_level_combo)
-        generation_form.addRow("Passage Length:", self.passage_length_input)
-        generation_form.addRow("Theme:", self.theme_input)
-        layout.addLayout(generation_form)
+        layout.addLayout(modifiers_layout)
 
         button_layout = QHBoxLayout()
 
@@ -174,7 +182,7 @@ class StorytellerWindow(QDialog):
             "Do not include private information in any of your notes."
         )
         self.privacy_label.setWordWrap(True)
-        layout.addWidget(self.privacy_label)
+        layout.addWidget(self.privacy_label, 0, Qt.AlignmentFlag.AlignTop)
 
         self.status_label = QLabel("Choose a deck to begin.", controls_panel)
         self.status_label.setWordWrap(True)
@@ -240,7 +248,7 @@ class StorytellerWindow(QDialog):
         self.main_splitter.addWidget(self.results_tabs)
         self.main_splitter.setStretchFactor(0, 0)
         self.main_splitter.setStretchFactor(1, 1)
-        self.main_splitter.setSizes([320, 460])
+        self.main_splitter.setSizes([240, 460])
 
         self.dictionary_popup = DictionaryPopup(self)
         self.dictionary_lookup_timer = QTimer(self)
