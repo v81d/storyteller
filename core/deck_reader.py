@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from threading import Event
 
 from anki.collection import Collection
@@ -134,4 +135,79 @@ def assess_deck_vocabulary(
         for vocabulary_word, card_progress_records in sorted(
             card_progress_by_word.items(), key=lambda entry: entry[0].casefold()
         )
+    }
+
+
+def get_deck_dictionary_entries(
+    collection: Collection,
+    deck_id: int,
+    source_field_name: str,
+    selected_vocabulary: Sequence[str],
+    cancellation_event: Event | None = None,
+) -> dict[str, list[dict[str, str]]]:
+    """
+    Get the other fields from notes matching the selected vocabulary.
+
+    Args:
+        collection (Collection): The collection with the selected deck.
+        deck_id (int): The ID of the selected deck.
+        source_field_name (str): The field containing the vocabulary value.
+        selected_vocabulary (Sequence[str]): The selected words from the passage.
+        cancellation_event (Event | None): The event that cancels the loop.
+
+    Returns:
+        dict[str, list[dict[str, str]]]: The field values of each word.
+    """
+
+    cleaned_words = {
+        vocabulary_word.strip().casefold()
+        for vocabulary_word in selected_vocabulary
+        if vocabulary_word.strip()
+    }
+    if not cleaned_words:
+        return {}
+
+    if cancellation_event is not None and cancellation_event.is_set():
+        return {}
+
+    matching_entries: dict[str, list[dict[str, str]]] = {
+        cleaned_word: [] for cleaned_word in cleaned_words
+    }
+    note_ids = _get_note_ids_for_deck(
+        collection,
+        deck_id,
+        include_suspended=False,
+        cancellation_event=cancellation_event,
+    )
+
+    if cancellation_event is not None and cancellation_event.is_set():
+        return {}
+
+    for note_id in sorted(note_ids):
+        if cancellation_event is not None and cancellation_event.is_set():
+            return {}
+
+        note = collection.get_note(note_id)
+        if source_field_name not in note:
+            continue
+
+        vocabulary_value = strip_html(note[source_field_name]).strip()
+        cleaned_vocabulary_value = vocabulary_value.casefold()
+        if cleaned_vocabulary_value not in matching_entries:
+            continue
+
+        # TODO: allow media to be played if possible
+        dictionary_entry = {
+            field_name: field_value
+            for field_name in note.keys()
+            if field_name != source_field_name
+            and (field_value := strip_html(note[field_name]).strip())
+        }
+        if dictionary_entry:
+            matching_entries[cleaned_vocabulary_value].append(dictionary_entry)
+
+    return {
+        cleaned_word: entries
+        for cleaned_word, entries in matching_entries.items()
+        if entries
     }
