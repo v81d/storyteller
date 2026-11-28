@@ -102,8 +102,25 @@ class StorytellerWindow(QDialog):
         api_layout = QHBoxLayout()
 
         api_layout.addWidget(QLabel("Provider:"))
+
         self.provider_combo = QComboBox()
         self.provider_combo.addItems(PROVIDERS.keys())  # names of providers
+
+        configured_provider = str(self.settings.get("provider", "")).strip()
+
+        if configured_provider:
+            selected_index = -1
+
+            for i in range(1, self.provider_combo.count()):
+                provider_name = self.provider_combo.itemText(i)
+
+                if configured_provider.casefold() == provider_name.casefold():
+                    selected_index = i
+                    break
+
+            if selected_index >= 0:
+                self.provider_combo.setCurrentIndex(selected_index)
+
         api_layout.addWidget(self.provider_combo, 1)
 
         api_layout.addWidget(QLabel("Model:"))
