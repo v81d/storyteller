@@ -7,6 +7,7 @@ from aqt.qt import (
     QAbstractItemView,
     QComboBox,
     QDialog,
+    QFormLayout,
     QHBoxLayout,
     QHeaderView,
     QLabel,
@@ -189,14 +190,13 @@ class StorytellerWindow(QDialog):
 
         layout.addLayout(generation_layout)
 
-        modifiers_layout = QHBoxLayout()
+        modifiers_form = QFormLayout()
 
-        modifiers_layout.addWidget(QLabel("Theme:", self))
-        self.theme_input = QLineEdit(self)
+        self.theme_input = QLineEdit()
         self.theme_input.setPlaceholderText("The topic of the passage (optional)")
-        modifiers_layout.addWidget(self.theme_input, 1)
+        modifiers_form.addRow("Theme:", self.theme_input)
 
-        layout.addLayout(modifiers_layout)
+        layout.addLayout(modifiers_form)
 
         button_layout = QHBoxLayout()
 
