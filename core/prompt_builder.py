@@ -15,10 +15,10 @@ def build_prompt(
     Args:
         familiar_words (Sequence[str]): The words estimated as familiar.
         learning_words (Sequence[str]): The words selected for review.
-        target_language (str): The optional language requested for the passage.
+        target_language (str): The language requested for the passage.
         cefr_level (str): The CEFR difficulty level of the passage.
         passage_length_words (int): The approximate length of the passage.
-        theme (str): The optional theme for the passage.
+        theme (str): The theme for the passage.
 
     Returns:
         str: The complete prompt to send.
@@ -29,6 +29,7 @@ def build_prompt(
     )
     requested_language = target_language.strip()
     language_instruction = (
+        # language is optional
         f"Write a natural passage in {requested_language} at CEFR level {cefr_level}."
         if requested_language
         else (
