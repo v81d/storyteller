@@ -3,6 +3,7 @@ from threading import Event
 from anki.collection import Collection
 from anki.decks import DeckId
 from anki.notes import NoteId
+from anki.utils import strip_html
 
 SUSPENDED_QUEUE = -1
 
@@ -42,3 +43,34 @@ def _get_note_ids_for_deck(
         note_ids.add(card.nid)
 
     return note_ids
+
+
+def get_deck_fields(collection: Collection, deck_id: int) -> list[str]:
+    fields = set()
+
+    # suspended cards should be included here so that their fields are still counted
+    for note_id in _get_note_ids_for_deck(collection, deck_id, include_suspended=True):
+        fields.update(collection.get_note(note_id).keys())
+
+    return sorted(fields, key=str.casefold)
+
+
+def get_deck_vocabulary(
+    collection: Collection, deck_id: int, field_name: str
+) -> list[str]:
+    vocabulary = set()
+
+    for note_id in _get_note_ids_for_deck(collection, deck_id, include_suspended=False):
+        note = collection.get_note(note_id)
+        if field_name not in note:
+            continue
+
+        # strip markup from fields
+        word = strip_html(note[field_name]).strip()
+        if word:
+            vocabulary.add(word)
+
+    return sorted(vocabulary, key=str.casefold)
+
+
+# TODO: create function to get the familiarity scores of all deck vocab
