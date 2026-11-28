@@ -1,0 +1,22 @@
+[project]
+name = "storyteller"
+version = "0.1.0"
+description = "Create practice reading passages from your Anki vocabulary."
+requires-python = ">=3.10"
+dependencies = []
+
+[[project.authors]]
+name = "v81d"
+
+[dependency-groups]
+dev = [ "aqt==26.9.4" ]
+
+[tool.uv]
+package = false
+
+[tool.pyright]
+exclude = [ ".venv", "**/__pycache__" ]
+venvPath = "."
+venv = ".venv"
+pythonVersion = "3.14"
+typeCheckingMode = "basic"
