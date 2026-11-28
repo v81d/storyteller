@@ -1,0 +1,12 @@
+{
+  "provider": "kilo",
+  "model": "baidu/ernie-5.5-flash-preview:free",
+  "reasoning_effort": "none",
+  "request_timeout_seconds": 90,
+  "max_output_tokens": 16384,
+  "max_familiar_words": 80,
+  "max_learning_words": 40,
+  "default_target_language": "",
+  "default_cefr_level": "A2",
+  "default_passage_length_words": 200
+}

@@ -1,0 +1,769 @@
+import re
+from threading import Event
+
+from anki.collection import Collection
+from aqt import mw
+from aqt.operations import QueryOp
+from aqt.qt import (
+    QAbstractItemView,
+    QComboBox,
+    QDialog,
+    QFormLayout,
+    QHBoxLayout,
+    QHeaderView,
+    QLabel,
+    QLineEdit,
+    QPlainTextEdit,
+    QPushButton,
+    QScrollArea,
+    QSpinBox,
+    QSplitter,
+    Qt,
+    QTableWidget,
+    QTableWidgetItem,
+    QTabWidget,
+    QTimer,
+    QVBoxLayout,
+    QWidget,
+    qconnect,
+)
+
+from ..core.deck_reader import (
+    assess_deck_vocabulary,
+    get_deck_dictionary_entries,
+    get_deck_fields,
+)
+from ..core.difficulty import FamiliarityCategory, FamiliarityEstimate
+from ..core.generator import generate_reading_passage
+from ..providers.kilo import KiloProvider
+from .dictionary_popup import DictionaryPopup
+
+
+class StorytellerWindow(QDialog):
+    def __init__(
+        self,
+        parent: QWidget | None = None,
+        settings: dict[str, object] | None = None,
+    ):
+        super().__init__(parent or mw)
+        self.setWindowTitle("Storyteller")
+        self.resize(980, 800)
+        self.setMinimumSize(540, 420)
+
+        self.settings = settings or {}
+        self.provider_name = str(self.settings.get("provider", "kilo"))
+        self.model_id = (
+            str(self.settings.get("model", KiloProvider.DEFAULT_MODEL_ID)).strip()
+            or KiloProvider.DEFAULT_MODEL_ID
+        )
+        self.reasoning_effort = (
+            str(
+                self.settings.get(
+                    "reasoning_effort", KiloProvider.DEFAULT_REASONING_EFFORT
+                )
+            ).strip()
+            or KiloProvider.DEFAULT_REASONING_EFFORT
+        )
+        self.request_timeout_seconds = self._get_integer_setting(
+            "request_timeout_seconds", 90, 1, 300
+        )
+        self.max_output_tokens = self._get_integer_setting(
+            "max_output_tokens", 16384, 1, 16384
+        )
+        self.max_familiar_words = self._get_integer_setting(
+            "max_familiar_words", 80, 0, 200
+        )
+        self.max_learning_words = self._get_integer_setting(
+            "max_learning_words", 40, 0, 200
+        )
+
+        self._field_request_id = 0
+        self._preview_request_id = 0
+        self._preview_running = False
+        self._generation_request_id = 0
+        self._generation_running = False
+        self._dictionary_request_id = 0
+        self._dictionary_cancellation_event: Event | None = None
+        self._vocabulary_assessments: dict[str, FamiliarityEstimate] | None = None
+        self._assessed_deck_id: int | None = None
+        self._assessed_field_name: str | None = None
+
+        main_layout = QVBoxLayout(self)
+        self.main_splitter = QSplitter(Qt.Orientation.Vertical, self)
+        self.main_splitter.setHandleWidth(8)
+        self.main_splitter.setChildrenCollapsible(False)
+        main_layout.addWidget(self.main_splitter)
+
+        controls_panel = QWidget(self.main_splitter)
+        controls_layout = QVBoxLayout(controls_panel)
+        controls_layout.setContentsMargins(0, 0, 0, 0)
+
+        self.scroll_area = QScrollArea(controls_panel)
+        self.scroll_area.setWidgetResizable(True)
+        self.scroll_area.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+        )
+        scroll_content = QWidget(self.scroll_area)
+        self.scroll_area.setWidget(scroll_content)
+        controls_layout.addWidget(self.scroll_area, 1)
+        self.main_splitter.addWidget(controls_panel)
+
+        layout = QVBoxLayout(scroll_content)
+        layout.setContentsMargins(12, 12, 12, 12)
+        layout.setSpacing(10)
+
+        form = QFormLayout()
+        form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
+
+        self.deck_combo = QComboBox(self)
+        self.field_combo = QComboBox(self)
+        self.field_combo.addItem("Choose a field...", None)
+        self.field_combo.setEnabled(False)
+
+        form.addRow("Deck:", self.deck_combo)
+        form.addRow("Note Field:", self.field_combo)
+        layout.addLayout(form)
+
+        generation_form = QFormLayout()
+        generation_form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
+        self.target_language_input = QLineEdit(
+            str(self.settings.get("default_target_language", "")), self
+        )
+        self.target_language_input.setPlaceholderText(
+            "Leave blank to guess from the vocabulary"
+        )
+
+        self.cefr_level_combo = QComboBox(self)
+        self.cefr_level_combo.addItems(["A1", "A2", "B1", "B2", "C1", "C2"])
+        configured_cefr_level = str(self.settings.get("default_cefr_level", "A2"))
+        configured_cefr_index = self.cefr_level_combo.findText(configured_cefr_level)
+        if configured_cefr_index >= 0:
+            self.cefr_level_combo.setCurrentIndex(configured_cefr_index)
+
+        self.passage_length_input = QSpinBox(self)
+        self.passage_length_input.setRange(50, 1200)
+        self.passage_length_input.setSuffix(" words")
+        self.passage_length_input.setValue(
+            self._get_integer_setting("default_passage_length_words", 200, 50, 1200)
+        )
+
+        self.theme_input = QLineEdit(self)
+        self.theme_input.setPlaceholderText("The topic of the passage (optional)")
+
+        generation_form.addRow("Target Language:", self.target_language_input)
+        generation_form.addRow("Difficulty:", self.cefr_level_combo)
+        generation_form.addRow("Passage Length:", self.passage_length_input)
+        generation_form.addRow("Theme:", self.theme_input)
+        layout.addLayout(generation_form)
+
+        button_layout = QHBoxLayout()
+
+        self.preview_button = QPushButton("Preview Vocabulary", self)
+        self.preview_button.setEnabled(False)
+        button_layout.addWidget(self.preview_button)
+
+        self.generate_button = QPushButton("Create Passage", self)
+        self.generate_button.setEnabled(False)
+        button_layout.addWidget(self.generate_button)
+
+        layout.addLayout(button_layout)
+
+        self.privacy_label = QLabel(
+            "Free anonymous models may log prompts or store completion information. "
+            "Do not include private information in any of your notes."
+        )
+        self.privacy_label.setWordWrap(True)
+        layout.addWidget(self.privacy_label)
+
+        self.status_label = QLabel("Choose a deck to begin.", controls_panel)
+        self.status_label.setWordWrap(True)
+        controls_layout.addWidget(self.status_label)
+
+        self.results_tabs = QTabWidget(self.main_splitter)
+
+        analysis_tab = QWidget(self.results_tabs)
+        analysis_layout = QVBoxLayout(analysis_tab)
+        analysis_layout.setContentsMargins(8, 8, 8, 8)
+        analysis_layout.setSpacing(8)
+
+        self.category_counts_label = QLabel("", analysis_tab)
+        self.category_counts_label.setWordWrap(True)
+
+        analysis_layout.addWidget(self.category_counts_label)
+
+        self.vocabulary_table = QTableWidget(0, 3, analysis_tab)
+        self.vocabulary_table.setHorizontalHeaderLabels(
+            ["Vocabulary", "Familiarity", "Score"]
+        )
+        self.vocabulary_table.setEditTriggers(
+            QAbstractItemView.EditTrigger.NoEditTriggers
+        )
+        self.vocabulary_table.setSelectionBehavior(
+            QAbstractItemView.SelectionBehavior.SelectRows
+        )
+        self.vocabulary_table.setAlternatingRowColors(True)
+
+        table_header = self.vocabulary_table.verticalHeader()
+        assert table_header is not None
+        table_header.setVisible(False)
+
+        vocabulary_header = self.vocabulary_table.horizontalHeader()
+        assert vocabulary_header is not None
+        vocabulary_header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        vocabulary_header.setSectionResizeMode(
+            1, QHeaderView.ResizeMode.ResizeToContents
+        )
+        vocabulary_header.setSectionResizeMode(
+            2, QHeaderView.ResizeMode.ResizeToContents
+        )
+        analysis_layout.addWidget(self.vocabulary_table, 1)
+        self._analysis_tab_index = self.results_tabs.addTab(analysis_tab, "Preview")
+
+        passage_tab = QWidget(self.results_tabs)
+        passage_layout = QVBoxLayout(passage_tab)
+        passage_layout.setContentsMargins(8, 8, 8, 8)
+        passage_layout.setSpacing(8)
+        passage_layout.addWidget(
+            QLabel(
+                "Select one or more words to look up matching deck entries.",
+                passage_tab,
+            )
+        )
+
+        self.passage_text = QPlainTextEdit(passage_tab)
+        self.passage_text.setReadOnly(True)
+        self.passage_text.setPlaceholderText("The generated passage will appear here.")
+        passage_layout.addWidget(self.passage_text, 1)
+        self._passage_tab_index = self.results_tabs.addTab(passage_tab, "Passage")
+
+        self.main_splitter.addWidget(self.results_tabs)
+        self.main_splitter.setStretchFactor(0, 0)
+        self.main_splitter.setStretchFactor(1, 1)
+        self.main_splitter.setSizes([320, 460])
+
+        self.dictionary_popup = DictionaryPopup(self)
+        self.dictionary_lookup_timer = QTimer(self)
+        self.dictionary_lookup_timer.setSingleShot(True)
+        self.dictionary_lookup_timer.setInterval(180)
+
+        self._populate_decks()
+        qconnect(self.deck_combo.currentIndexChanged, self._on_deck_changed)
+        qconnect(self.field_combo.currentIndexChanged, self._on_field_changed)
+        qconnect(self.preview_button.clicked, self._on_preview_clicked)
+        qconnect(self.generate_button.clicked, self._on_generate_clicked)
+        qconnect(
+            self.passage_text.selectionChanged,
+            self._on_passage_selection_changed,
+        )
+        qconnect(
+            self.dictionary_lookup_timer.timeout,
+            self._on_dictionary_lookup_timeout,
+        )
+        qconnect(self.results_tabs.currentChanged, self._on_results_tab_changed)
+        qconnect(self.target_language_input.textChanged, self._update_generate_enabled)
+
+    def _get_integer_setting(
+        self,
+        setting_name: str,
+        default_value: int,
+        minimum_value: int,
+        maximum_value: int,
+    ) -> int:
+        configured_value = self.settings.get(setting_name, default_value)
+
+        if isinstance(configured_value, bool):
+            setting_value = default_value
+        elif isinstance(configured_value, int):
+            setting_value = configured_value
+        elif isinstance(configured_value, str):
+            try:
+                setting_value = int(configured_value)
+            except ValueError:
+                setting_value = default_value
+        else:
+            setting_value = default_value
+
+        return max(minimum_value, min(setting_value, maximum_value))
+
+    def _populate_decks(self):
+        self.deck_combo.addItem("Choose a deck...", None)
+
+        assert mw.col is not None
+
+        # filtered decks = custom study sessions
+        # should not be included here
+        for deck in mw.col.decks.all_names_and_ids(include_filtered=False):
+            self.deck_combo.addItem(deck.name, int(deck.id))
+
+    def _selected_deck_id(self) -> int | None:
+        deck_id = self.deck_combo.currentData()
+        return int(deck_id) if deck_id is not None else None
+
+    def _on_deck_changed(self, _index: int = 0):
+        self._field_request_id += 1
+        self._preview_request_id += 1
+        self._generation_request_id += 1
+        self._preview_running = False
+        self._generation_running = False
+        self._vocabulary_assessments = None
+        self._assessed_deck_id = None
+        self._assessed_field_name = None
+
+        request_id = self._field_request_id
+        deck_id = self._selected_deck_id()
+
+        self.field_combo.clear()
+        self.field_combo.addItem("Choose a field...", None)
+        self.field_combo.setEnabled(False)
+
+        self.preview_button.setEnabled(False)
+        self.vocabulary_table.setRowCount(0)
+        self.category_counts_label.clear()
+        self.passage_text.clear()
+        self._clear_dictionary()
+        self._update_generate_enabled()
+
+        if deck_id is None:
+            self.status_label.setText("Choose a deck to begin.")
+            return
+
+        self.status_label.setText("Getting note fields...")
+
+        def load_fields(collection: Collection) -> list[str]:
+            return get_deck_fields(collection, deck_id)
+
+        def show_fields(fields: list[str]):
+            if (
+                request_id != self._field_request_id
+                or deck_id != self._selected_deck_id()
+            ):
+                return
+
+            for field_name in fields:
+                self.field_combo.addItem(field_name, field_name)
+
+            self.field_combo.setEnabled(bool(fields))
+            if fields:
+                self.status_label.setText("Choose a field to preview its values.")
+            else:
+                self.status_label.setText("This deck has no notes with fields.")
+
+        def show_error(error: Exception):
+            if request_id == self._field_request_id:
+                self.status_label.setText(f"Failed to get deck fields: {error}")
+
+        (
+            QueryOp(parent=self, op=load_fields, success=show_fields)
+            .failure(show_error)
+            .with_progress("Loading deck fields...")
+            .run_in_background()
+        )
+
+    def _update_preview_enabled(self, _index: int = 0):
+        can_preview = (
+            self._selected_deck_id() is not None
+            and self.field_combo.currentData() is not None
+            and self.field_combo.isEnabled()
+            and not self._preview_running
+        )
+        self.preview_button.setEnabled(can_preview)
+
+    def _on_field_changed(self, _index: int = 0):
+        self._preview_request_id += 1
+        self._generation_request_id += 1
+        self._preview_running = False
+        self._generation_running = False
+        self._vocabulary_assessments = None
+        self._assessed_deck_id = None
+        self._assessed_field_name = None
+
+        self.category_counts_label.clear()
+        self.vocabulary_table.setRowCount(0)
+        self.passage_text.clear()
+        self._clear_dictionary()
+
+        self.status_label.setText("Choose a field to analyze its vocabulary.")
+
+        self._update_preview_enabled()
+        self._update_generate_enabled()
+
+    def _update_generate_enabled(self, _value: str = ""):
+        can_generate = (
+            bool(self._vocabulary_assessments)
+            and self.provider_name == "kilo"
+            and not self._generation_running
+        )
+        self.generate_button.setEnabled(can_generate)
+
+    def _render_vocabulary_table(
+        self,
+        assessments: dict[str, FamiliarityEstimate],
+    ):
+        self.vocabulary_table.setRowCount(len(assessments))
+
+        for row_index, (vocabulary_word, estimate) in enumerate(assessments.items()):
+            self.vocabulary_table.setItem(
+                row_index, 0, QTableWidgetItem(vocabulary_word)
+            )
+            self.vocabulary_table.setItem(
+                row_index, 1, QTableWidgetItem(estimate.category.value)
+            )
+            self.vocabulary_table.setItem(
+                row_index, 2, QTableWidgetItem(f"{estimate.score:.3f}")
+            )
+
+    def _get_selected_passage_text(self) -> str:
+        selected_text = self.passage_text.textCursor().selectedText()
+        return selected_text.replace("\u2028", " ").replace("\u2029", " ").strip()
+
+    def _selected_passage_words(self) -> list[str]:
+        selected_text = self._get_selected_passage_text()
+        selected_words = re.findall(
+            r"[^\W_]+(?:['’][^\W_]+)*", selected_text
+        )  # BUG: doesn't really work properly for all languages
+        unique_words = []
+        seen_words = set()
+        for selected_word in selected_words:
+            cleaned_word = selected_word.casefold()
+            if cleaned_word not in seen_words:
+                unique_words.append(selected_word)
+                seen_words.add(cleaned_word)
+
+        return unique_words
+
+    def _cancel_dictionary_lookup(self):
+        if self._dictionary_cancellation_event is not None:
+            self._dictionary_cancellation_event.set()
+            self._dictionary_cancellation_event = None
+
+    def _clear_dictionary(self):
+        self._dictionary_request_id += 1
+        self.dictionary_lookup_timer.stop()
+        self._cancel_dictionary_lookup()
+        self.dictionary_popup.hide()
+
+    def _on_results_tab_changed(self, tab_index: int):
+        if tab_index == self._passage_tab_index:
+            self._on_passage_selection_changed()
+        else:
+            self._clear_dictionary()
+
+    def _on_passage_selection_changed(self):
+        self._dictionary_request_id += 1
+        self.dictionary_lookup_timer.stop()
+        self._cancel_dictionary_lookup()
+        self.dictionary_popup.hide()
+
+        if (
+            not self._selected_passage_words()
+            or self._selected_deck_id() is None
+            or self.field_combo.currentData() is None
+        ):
+            return
+
+        self.dictionary_lookup_timer.start()
+
+    def _on_dictionary_lookup_timeout(self):
+        selected_words = self._selected_passage_words()
+        deck_id = self._selected_deck_id()
+        field_name = self.field_combo.currentData()
+        if not selected_words or deck_id is None or field_name is None:
+            return
+
+        self._cancel_dictionary_lookup()
+        cancellation_event = Event()
+        self._dictionary_cancellation_event = cancellation_event
+        request_id = self._dictionary_request_id
+
+        def look_up_dictionary_entries(
+            collection: Collection,
+        ) -> dict[str, list[dict[str, str]]]:
+            return get_deck_dictionary_entries(
+                collection,
+                deck_id,
+                field_name,
+                selected_words,
+                cancellation_event,
+            )
+
+        def show_dictionary_entries(
+            entries_by_word: dict[str, list[dict[str, str]]],
+        ):
+            if self._dictionary_cancellation_event is cancellation_event:
+                self._dictionary_cancellation_event = None
+
+            if (
+                request_id != self._dictionary_request_id
+                or selected_words != self._selected_passage_words()
+            ):
+                return
+
+            recognized_entries = [
+                (selected_word, entries_by_word[selected_word.casefold()])
+                for selected_word in selected_words
+                if entries_by_word.get(selected_word.casefold())
+            ]
+            if not recognized_entries:
+                return
+
+            self.dictionary_popup.set_entries(recognized_entries)
+            if not self._position_dictionary_popup():
+                return
+
+            self.dictionary_popup.show()
+            self.dictionary_popup.raise_()
+
+        def show_dictionary_error(error: Exception):
+            if self._dictionary_cancellation_event is cancellation_event:
+                self._dictionary_cancellation_event = None
+
+            if request_id == self._dictionary_request_id:
+                self.dictionary_popup.hide()
+
+        (
+            QueryOp(
+                parent=self,
+                op=look_up_dictionary_entries,
+                success=show_dictionary_entries,
+            )
+            .failure(show_dictionary_error)
+            .run_in_background()
+        )
+
+    def _position_dictionary_popup(self) -> bool:
+        screen = self.screen()
+        assert screen is not None
+
+        available_geometry = screen.availableGeometry()
+        screen_width = available_geometry.width()
+        screen_height = available_geometry.height()
+        screen_margin = 16
+        popup_gap = 8
+        passage_top_left = self.passage_text.mapToGlobal(
+            self.passage_text.rect().topLeft()
+        )
+        passage_width = self.passage_text.width()
+        available_height = passage_top_left.y() - available_geometry.y() - popup_gap
+
+        if available_height < 120:
+            self.dictionary_popup.hide()
+            return False
+
+        maximum_width = min(
+            int(screen_width * 0.88),
+            screen_width - screen_margin * 2,
+            passage_width,
+        )
+        maximum_height = min(
+            int(screen_height * 0.88),
+            screen_height - screen_margin * 2,
+            available_height,
+        )
+        maximum_width = max(maximum_width, 1)
+        maximum_height = max(maximum_height, 1)
+        minimum_width = min(680, maximum_width)
+        minimum_height = min(260, maximum_height)
+
+        self.dictionary_popup.setMinimumSize(minimum_width, minimum_height)
+        self.dictionary_popup.setMaximumSize(maximum_width, maximum_height)
+        self.dictionary_popup.resize(minimum_width, minimum_height)
+        self.dictionary_popup.adjustSize()
+
+        popup_size = self.dictionary_popup.sizeHint()
+        popup_width = min(max(popup_size.width(), minimum_width), maximum_width)
+
+        self.dictionary_popup.resize(popup_width, maximum_height)
+        self.dictionary_popup.popup_layout.activate()
+        self.dictionary_popup.entries_table.resizeRowsToContents()
+
+        popup_height = min(
+            max(self.dictionary_popup.get_content_height(), minimum_height),
+            maximum_height,
+        )
+
+        self.dictionary_popup.resize(popup_width, popup_height)
+
+        maximum_x = available_geometry.x() + screen_width - popup_width
+        popup_x = passage_top_left.x() + (passage_width - popup_width) // 2
+        popup_x = min(max(popup_x, available_geometry.x()), maximum_x)
+        popup_y = passage_top_left.y() - popup_height - popup_gap
+
+        self.dictionary_popup.move(popup_x, popup_y)
+
+        return True
+
+    def _on_preview_clicked(self, _checked: bool = False):
+        deck_id = self._selected_deck_id()
+        field_name = self.field_combo.currentData()
+
+        if deck_id is None or field_name is None:
+            return
+
+        self._preview_request_id += 1
+        request_id = self._preview_request_id
+
+        self._preview_running = True
+        self._update_preview_enabled()
+        self._vocabulary_assessments = None
+        self._assessed_deck_id = None
+        self._assessed_field_name = None
+
+        self.vocabulary_table.setRowCount(0)
+        self.category_counts_label.clear()
+        self.passage_text.clear()
+        self._clear_dictionary()
+        self._update_generate_enabled()
+        self.status_label.setText("Calculating vocabulary familiarity...")
+
+        def analyze_vocabulary(
+            collection: Collection,
+        ) -> dict[str, FamiliarityEstimate]:
+            return assess_deck_vocabulary(collection, deck_id, field_name)
+
+        def show_vocabulary(
+            assessments: dict[str, FamiliarityEstimate],
+        ):
+            if (
+                request_id != self._preview_request_id
+                or deck_id != self._selected_deck_id()
+            ):  # must be in a valid request state
+                return
+
+            self._preview_running = False
+            self._update_preview_enabled()
+            self._vocabulary_assessments = assessments
+            self._assessed_deck_id = deck_id
+            self._assessed_field_name = field_name
+            self._update_generate_enabled()
+            self.results_tabs.setCurrentIndex(self._analysis_tab_index)
+            self._render_vocabulary_table(assessments)
+
+            familiar_count = sum(
+                estimate.category == FamiliarityCategory.FAMILIAR
+                for estimate in assessments.values()
+            )
+            learning_count = sum(
+                estimate.category == FamiliarityCategory.LEARNING
+                for estimate in assessments.values()
+            )
+            unfamiliar_count = sum(
+                estimate.category == FamiliarityCategory.UNFAMILIAR
+                for estimate in assessments.values()
+            )
+            total_count = familiar_count + learning_count + unfamiliar_count
+
+            self.category_counts_label.setText(
+                f"Familiar: {familiar_count}    "
+                f"Learning: {learning_count}    "
+                f"Unfamiliar: {unfamiliar_count}"
+            )
+            self.status_label.setText(
+                f"Calculated familiarity for {total_count} unique vocabulary values."
+                if total_count
+                else "No non-empty values found in that field."
+            )
+
+        def show_error(error: Exception):
+            if request_id == self._preview_request_id:
+                self._preview_running = False
+                self._update_preview_enabled()
+                self.status_label.setText(
+                    f"Failed to calculate vocabulary familiarity: {error}"
+                )
+
+        (
+            QueryOp(parent=self, op=analyze_vocabulary, success=show_vocabulary)
+            .failure(show_error)
+            .with_progress("Calculating vocabulary familiarity...")
+            .run_in_background()
+        )
+
+    def _on_generate_clicked(self, _checked: bool = False):
+        assessments = self._vocabulary_assessments
+        deck_id = self._selected_deck_id()
+        field_name = self.field_combo.currentData()
+        target_language = self.target_language_input.text().strip()
+
+        if not assessments or deck_id is None or field_name is None:
+            return
+
+        if self.provider_name != "kilo":
+            self.status_label.setText(
+                f"The provider '{self.provider_name}' is not available."
+            )
+            return
+
+        familiar_words = [
+            vocabulary_word
+            for vocabulary_word, estimate in assessments.items()
+            if estimate.category == FamiliarityCategory.FAMILIAR
+        ]
+        learning_words = [
+            vocabulary_word
+            for vocabulary_word, estimate in assessments.items()
+            if estimate.category == FamiliarityCategory.LEARNING
+        ]
+        selected_cefr_level = self.cefr_level_combo.currentText()
+        selected_passage_length = self.passage_length_input.value()
+        selected_theme = self.theme_input.text().strip()
+        max_output_tokens = self.max_output_tokens
+        max_familiar_words = self.max_familiar_words
+        max_learning_words = self.max_learning_words
+
+        self._generation_request_id += 1
+        request_id = self._generation_request_id
+        self._generation_running = True
+        self._update_generate_enabled()
+        self.results_tabs.setCurrentIndex(self._passage_tab_index)
+        self.passage_text.clear()
+        self._clear_dictionary()
+        self.status_label.setText("Generating the reading passage...")
+
+        provider = KiloProvider(
+            model_id=self.model_id,
+            timeout_seconds=self.request_timeout_seconds,
+            reasoning_effort=self.reasoning_effort,
+        )
+
+        def request_passage(_collection: Collection) -> str:
+            return generate_reading_passage(
+                provider=provider,
+                familiar_words=familiar_words,
+                learning_words=learning_words,
+                target_language=target_language,
+                cefr_level=selected_cefr_level,
+                passage_length_words=selected_passage_length,
+                theme=selected_theme,
+                max_tokens=max_output_tokens,
+                max_familiar_words=max_familiar_words,
+                max_learning_words=max_learning_words,
+            )
+
+        def show_passage(passage_text: str):
+            if (
+                request_id != self._generation_request_id
+                or deck_id != self._selected_deck_id()
+                or field_name != self.field_combo.currentData()
+            ):
+                return
+
+            self._generation_running = False
+            self._update_generate_enabled()
+            self.passage_text.setPlainText(passage_text)
+            self.results_tabs.setCurrentIndex(self._passage_tab_index)
+            self.status_label.setText("The reading passage is ready.")
+
+        def show_generation_error(error: Exception):
+            if request_id == self._generation_request_id:
+                self._generation_running = False
+                self._update_generate_enabled()
+                self.status_label.setText(
+                    f"Could not generate the reading passage: {error}"
+                )
+
+        (
+            QueryOp(parent=self, op=request_passage, success=show_passage)
+            .failure(show_generation_error)
+            .without_collection()
+            .run_in_background()
+        )
