@@ -1,4 +1,3 @@
-import re
 from threading import Event
 
 from anki.collection import Collection
@@ -30,7 +29,6 @@ from aqt.qt import (
 
 from ..core.deck_reader import (
     assess_deck_vocabulary,
-    clean_string,
     get_deck_dictionary_entries,
     get_deck_fields,
 )
@@ -490,19 +488,6 @@ class StorytellerWindow(QDialog):
         selected_text = self.passage_text.textCursor().selectedText()
         return selected_text.replace("\u2028", " ").replace("\u2029", " ").strip()
 
-    def _selected_passage_words(self) -> list[str]:
-        selected_text = self._get_selected_passage_text()
-        selected_words = re.findall(r"[^\W_]+(?:['’][^\W_]+)*", selected_text)
-        unique_words = []
-        seen_words = set()
-        for selected_word in selected_words:
-            cleaned_word = clean_string(selected_word)
-            if cleaned_word not in seen_words:
-                unique_words.append(selected_word)
-                seen_words.add(cleaned_word)
-
-        return unique_words
-
     def _cancel_dictionary_lookup(self):
         if self._dictionary_cancellation_event is not None:
             self._dictionary_cancellation_event.set()
@@ -527,7 +512,7 @@ class StorytellerWindow(QDialog):
         self.dictionary_popup.hide()
 
         if (
-            not self._selected_passage_words()
+            not self._get_selected_passage_text()
             or self._selected_deck_id() is None
             or self.field_combo.currentData() is None
         ):
@@ -537,12 +522,11 @@ class StorytellerWindow(QDialog):
 
     def _on_dictionary_lookup_timeout(self):
         selected_text = self._get_selected_passage_text()
-        selected_words = self._selected_passage_words()
 
         deck_id = self._selected_deck_id()
         field_name = self.field_combo.currentData()
 
-        if not selected_words or deck_id is None or field_name is None:
+        if not selected_text or deck_id is None or field_name is None:
             return
 
         self._cancel_dictionary_lookup()
@@ -557,7 +541,7 @@ class StorytellerWindow(QDialog):
                 collection,
                 deck_id,
                 field_name,
-                selected_words,
+                selected_text,
                 cancellation_event,
             )
 
@@ -569,15 +553,11 @@ class StorytellerWindow(QDialog):
 
             if (
                 request_id != self._dictionary_request_id
-                or selected_words != self._selected_passage_words()
+                or selected_text != self._get_selected_passage_text()
             ):
                 return
 
-            recognized_entries = [
-                (selected_word, entries_by_word[selected_word.casefold()])
-                for selected_word in selected_words
-                if entries_by_word.get(selected_word.casefold())
-            ]
+            recognized_entries = list(entries_by_word.items())
             self.dictionary_popup.set_entries(
                 recognized_entries,
                 search_text=selected_text,

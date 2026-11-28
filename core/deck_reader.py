@@ -1,5 +1,4 @@
 import unicodedata
-from collections.abc import Sequence
 from threading import Event
 
 from anki.collection import Collection
@@ -152,7 +151,7 @@ def get_deck_dictionary_entries(
     collection: Collection,
     deck_id: int,
     source_field_name: str,
-    selected_vocabulary: Sequence[str],
+    selected_text: str,
     cancellation_event: Event | None = None,
 ) -> dict[str, list[dict[str, str]]]:
     """
@@ -162,37 +161,26 @@ def get_deck_dictionary_entries(
         collection (Collection): The collection with the selected deck.
         deck_id (int): The ID of the selected deck.
         source_field_name (str): The field containing the vocabulary value.
-        selected_vocabulary (Sequence[str]): The selected words from the passage.
+        selected_text (str): The selected text from the passage.
         cancellation_event (Event | None): The event that cancels the loop.
 
     Returns:
         dict[str, list[dict[str, str]]]: The field values of each word.
     """
 
-    cleaned_words: set[str] = set()
-    for selected_word in selected_vocabulary:
-        cleaned_word = clean_string(selected_word)
-        if cleaned_word:
-            cleaned_words.add(cleaned_word)
+    cleaned_selected_text = clean_string(selected_text)
 
-    if not cleaned_words:
+    if not cleaned_selected_text:
         return {}
 
-    if cancellation_event is not None and cancellation_event.is_set():
-        return {}
+    matching_entries: dict[str, list[dict[str, str]]] = {}
 
-    matching_entries: dict[str, list[dict[str, str]]] = {
-        cleaned_word: [] for cleaned_word in cleaned_words
-    }
     note_ids = _get_note_ids_for_deck(
         collection,
         deck_id,
         include_suspended=False,
         cancellation_event=cancellation_event,
     )
-
-    if cancellation_event is not None and cancellation_event.is_set():
-        return {}
 
     for note_id in sorted(note_ids):
         if cancellation_event is not None and cancellation_event.is_set():
@@ -204,7 +192,7 @@ def get_deck_dictionary_entries(
 
         vocabulary_value = strip_html(note[source_field_name]).strip()
         cleaned_vocabulary_value = clean_string(vocabulary_value)
-        if cleaned_vocabulary_value not in matching_entries:
+        if cleaned_vocabulary_value not in cleaned_selected_text:
             continue
 
         # TODO: allow media to be played if possible
@@ -215,10 +203,6 @@ def get_deck_dictionary_entries(
             and (field_value := strip_html(note[field_name]).strip())
         }
         if dictionary_entry:
-            matching_entries[cleaned_vocabulary_value].append(dictionary_entry)
+            matching_entries.setdefault(vocabulary_value, []).append(dictionary_entry)
 
-    return {
-        cleaned_word: entries
-        for cleaned_word, entries in matching_entries.items()
-        if entries
-    }
+    return matching_entries
