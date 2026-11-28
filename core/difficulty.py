@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import Enum
 
@@ -100,3 +101,43 @@ def estimate_card_familiarity(card_progress: CardProgress) -> FamiliarityEstimat
         category = FamiliarityCategory.UNFAMILIAR
 
     return FamiliarityEstimate(category, round(score, 3))
+
+
+def estimate_vocabulary_familiarity(
+    card_progress_records: Sequence[CardProgress],
+) -> FamiliarityEstimate:
+    """
+    Get the familiarity across every active word card.
+
+    Args:
+        card_progress_records (Sequence[CardProgress]): The progress data for the word's active cards.
+
+    Returns:
+        FamiliarityEstimate: The category and the lowest card score.
+    """
+
+    # NOTE: a card is only marked as familiar if all of the word's cards are familiar
+    # if the cards have different familiarities, then the lowest category is used
+
+    if not card_progress_records:
+        return FamiliarityEstimate(FamiliarityCategory.UNFAMILIAR, 0.0)
+
+    card_estimates = [
+        estimate_card_familiarity(card_progress)
+        for card_progress in card_progress_records
+    ]
+    least_familiar_score = min(estimate.score for estimate in card_estimates)
+
+    if any(
+        estimate.category == FamiliarityCategory.UNFAMILIAR
+        for estimate in card_estimates
+    ):
+        category = FamiliarityCategory.UNFAMILIAR
+    elif any(
+        estimate.category == FamiliarityCategory.LEARNING for estimate in card_estimates
+    ):
+        category = FamiliarityCategory.LEARNING
+    else:
+        category = FamiliarityCategory.FAMILIAR
+
+    return FamiliarityEstimate(category, least_familiar_score)
