@@ -46,3 +46,57 @@ class FamiliarityEstimate:
 
     category: FamiliarityCategory
     score: float
+
+
+def estimate_card_familiarity(card_progress: CardProgress) -> FamiliarityEstimate:
+    """
+    Estimate a card's familiarity using its progress.
+
+    Args:
+        card_progress (CardProgress): Progress data for one card.
+
+    Returns:
+        FamiliarityEstimate: The category and score estimated for the card.
+    """
+
+    if card_progress.queue == NEW_QUEUE:  # new cards -> unfamiliar
+        return FamiliarityEstimate(FamiliarityCategory.UNFAMILIAR, 0.0)
+
+    # if never reviewed, categorize the card based on the queue value
+    if card_progress.review_count <= 0:
+        category = (
+            FamiliarityCategory.LEARNING
+            if card_progress.queue in LEARNING_QUEUE_VALUES
+            else FamiliarityCategory.UNFAMILIAR
+        )
+        return FamiliarityEstimate(category, 0.0)
+
+    successful_reviews = max(
+        # lapse = when you forget a card you learned already (pressing Again)
+        # successful reviews = # of times you review without lapsing
+        card_progress.review_count - card_progress.lapse_count,
+        0,
+    )
+    success_rate = successful_reviews / card_progress.review_count
+    review_experience = min(
+        card_progress.review_count / REVIEWS_FOR_FULL_EXPERIENCE,
+        1.0,
+    )
+    interval_strength = min(
+        max(card_progress.interval_days, 0.0) / DAYS_FOR_FULL_INTERVAL_CREDIT,
+        1.0,
+    )
+
+    # NOTE: formula for score calculation
+    score = 0.45 * success_rate + 0.35 * review_experience + 0.20 * interval_strength
+
+    if card_progress.queue in LEARNING_QUEUE_VALUES:
+        category = FamiliarityCategory.LEARNING
+    elif score >= FAMILIAR_SCORE_THRESHOLD:
+        category = FamiliarityCategory.FAMILIAR
+    elif score >= LEARNING_SCORE_THRESHOLD:
+        category = FamiliarityCategory.LEARNING
+    else:
+        category = FamiliarityCategory.UNFAMILIAR
+
+    return FamiliarityEstimate(category, round(score, 3))
