@@ -10,15 +10,15 @@ def build_prompt(
     theme: str = "",
 ) -> str:
     """
-    Build the prompt for one reading passage.
+    Create the prompt for one reading passage.
 
     Args:
-        familiar_words (Sequence[str]): The words estimated as familiar.
-        learning_words (Sequence[str]): The words selected for review.
+        familiar_words (Sequence[str]): The words marked as familiar.
+        learning_words (Sequence[str]): The words to review.
         target_language (str): The language requested for the passage.
-        cefr_level (str): The CEFR difficulty level of the passage.
+        cefr_level (str): The CEFR level of the passage.
         passage_length_words (int): The approximate length of the passage.
-        theme (str): The theme for the passage.
+        theme (str): The theme of the passage.
 
     Returns:
         str: The complete prompt to send.
