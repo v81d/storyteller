@@ -24,6 +24,68 @@ def clean_string(value: str) -> str:
     )
 
 
+def _is_word_character(char: str) -> bool:
+    category = unicodedata.category(char)
+    return (
+        category[0] in ("L", "M", "N") or category == "Pc"
+    )  # letters, marks, numbers, or connector punctuation
+
+
+def _uses_unspaced_script(text: str) -> bool:
+    for char in text:
+        code_point = ord(char)
+
+        # languages without spaces
+        if (
+            0x3040 <= code_point <= 0x30FF  # Japanese kana
+            or 0x3400 <= code_point <= 0x4DBF  # CJK extension
+            or 0x4E00 <= code_point <= 0x9FFF  # Chinese and Japanese Han
+            or 0xF900 <= code_point <= 0xFAFF  # CJK compatibility
+            or 0x20000 <= code_point <= 0x323AF  # CJK extensions
+            or 0x0E00 <= code_point <= 0x0E7F  # Thai
+            or 0x0E80 <= code_point <= 0x0EFF  # Lao
+            or 0x1780 <= code_point <= 0x17FF  # Khmer
+            or 0x1000 <= code_point <= 0x109F  # Myanmar
+            or 0x0F00 <= code_point <= 0x0FFF  # Tibetan
+        ):
+            return True
+
+    return False
+
+
+def _matches_vocabulary(text: str, word: str) -> bool:
+    text = clean_string(text)
+    word = clean_string(word)
+
+    if not text or not word:
+        return False
+
+    # if the language uses no spaces, just check if the word is in the text
+    if _uses_unspaced_script(word):
+        return word in text
+
+    # if the language DOES use spaces, we need to use word boundaries
+    position = 0
+
+    while True:
+        position = text.find(
+            word, position
+        )  # find first instance of word from position
+        if position == -1:  # word not found at all
+            return False
+
+        end = position + len(word)  # calculate end of word
+
+        # check if the chars before and after are from another word
+        left_bound = position == 0 or not _is_word_character(text[position - 1])
+        right_bound = end == len(text) or not _is_word_character(text[end])
+
+        if left_bound and right_bound:
+            return True
+
+        position += 1
+
+
 def _get_note_ids_for_deck(
     collection: Collection,
     deck_id: int,
@@ -168,9 +230,7 @@ def get_deck_dictionary_entries(
         dict[str, list[dict[str, str]]]: The field values of each word.
     """
 
-    cleaned_selected_text = clean_string(selected_text)
-
-    if not cleaned_selected_text:
+    if not selected_text:
         return {}
 
     matching_entries: dict[str, list[dict[str, str]]] = {}
@@ -191,8 +251,7 @@ def get_deck_dictionary_entries(
             continue
 
         vocabulary_value = strip_html(note[source_field_name]).strip()
-        cleaned_vocabulary_value = clean_string(vocabulary_value)
-        if cleaned_vocabulary_value not in cleaned_selected_text:
+        if not _matches_vocabulary(selected_text, vocabulary_value):
             continue
 
         # TODO: allow media to be played if possible
