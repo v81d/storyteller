@@ -972,3 +972,7 @@ class StorytellerWindow(QDialog):
     def closeEvent(self, event):
         self._save_settings()
         super().closeEvent(event)
+
+    def reject(self):
+        self._save_settings()
+        super().reject()
