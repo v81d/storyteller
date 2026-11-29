@@ -456,7 +456,7 @@ class StorytellerWindow(QDialog):
             QueryOp(parent=self, op=load_models, success=show_models)
             .failure(show_error)
             .without_collection()
-            .with_progress("Loading deck fields...")
+            .with_progress("Loading models...")
             .run_in_background()
         )
 
