@@ -553,6 +553,7 @@ class StorytellerWindow(QDialog):
             bool(self._vocabulary_assessments)
             and self.provider_name in PROVIDERS.keys()
             and bool(self.model_combo.currentText())
+            and self.model_combo.isEnabled()
             and not self._generation_running
         )
         self.generate_button.setEnabled(can_generate)
