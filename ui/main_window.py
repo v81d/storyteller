@@ -53,6 +53,7 @@ class StorytellerWindow(QDialog):
 
         self.settings = settings or {}
         self.provider_name = str(self.settings.get("provider", ""))
+        self.configured_note_field = str(self.settings.get("note_field") or "").strip()
         self.request_timeout_seconds = self._get_integer_setting(
             "request_timeout_seconds", 90, 1, 300
         )
@@ -109,16 +110,10 @@ class StorytellerWindow(QDialog):
         self.provider_combo.addItems(PROVIDERS.keys())  # names of providers
 
         configured_provider = str(self.settings.get("provider", "")).strip()
-
-        selected_index = 0
-        for i in range(1, self.provider_combo.count()):
-            provider_name = self.provider_combo.itemText(i)
-
-            if configured_provider.casefold() == provider_name.casefold():
-                selected_index = i
-                break
-
-        self.provider_combo.setCurrentIndex(selected_index)
+        if configured_provider:
+            provider_index = self.provider_combo.findText(configured_provider)
+            if provider_index >= 0:
+                self.provider_combo.setCurrentIndex(provider_index)
 
         api_layout.addWidget(self.provider_combo, 1)
 
@@ -163,13 +158,11 @@ class StorytellerWindow(QDialog):
         for name, code in self._get_available_languages():
             self.target_language_combo.addItem(name, code)
 
-        configured_language = str(
-            self.settings.get("default_target_language", "")
-        ).strip()
+        configured_language = str(self.settings.get("target_language", "")).strip()
 
         # auto-select the configured language
         if configured_language:
-            selected_index = -1
+            language_index = -1
 
             for i in range(1, self.target_language_combo.count()):
                 item_name = self.target_language_combo.itemText(i)
@@ -179,11 +172,11 @@ class StorytellerWindow(QDialog):
                     item_name.casefold(),
                     item_code.casefold(),
                 ):
-                    selected_index = i
+                    language_index = i
                     break
 
-            if selected_index >= 0:
-                self.target_language_combo.setCurrentIndex(selected_index)
+            if language_index >= 0:
+                self.target_language_combo.setCurrentIndex(language_index)
             else:
                 self.target_language_combo.setEditText(configured_language)
 
@@ -192,7 +185,7 @@ class StorytellerWindow(QDialog):
         generation_layout.addWidget(QLabel("CEFR Level:"))
         self.cefr_level_combo = QComboBox(self)
         self.cefr_level_combo.addItems(["A1", "A2", "B1", "B2", "C1", "C2"])
-        configured_cefr_level = str(self.settings.get("default_cefr_level", "A2"))
+        configured_cefr_level = str(self.settings.get("cefr_level", "A2"))
         configured_cefr_index = self.cefr_level_combo.findText(configured_cefr_level)
 
         if configured_cefr_index >= 0:
@@ -205,7 +198,7 @@ class StorytellerWindow(QDialog):
         self.passage_length_input.setRange(50, 1200)
         self.passage_length_input.setSuffix(" words")
         self.passage_length_input.setValue(
-            self._get_integer_setting("default_passage_length_words", 200, 50, 1200)
+            self._get_integer_setting("passage_length_words", 200, 50, 1200)
         )
         generation_layout.addWidget(self.passage_length_input, 1)
 
@@ -227,10 +220,21 @@ class StorytellerWindow(QDialog):
                 "Technical",
             ]
         )
+
+        configured_formality = str(self.settings.get("formality", "")).strip()
+        if configured_formality:
+            formality_index = self.formality_combo.findText(configured_formality)
+            if formality_index >= 0:
+                self.formality_combo.setCurrentIndex(formality_index)
+
         modifiers_form.addRow("Formality:", self.formality_combo)
 
         self.theme_input = QLineEdit()
         self.theme_input.setPlaceholderText("The topic of the passage (optional)")
+
+        configured_theme = str(self.settings.get("theme", "")).strip()
+        self.theme_input.setText(configured_theme)
+
         modifiers_form.addRow("Theme:", self.theme_input)
 
         settings_layout.addLayout(modifiers_form)
@@ -346,6 +350,9 @@ class StorytellerWindow(QDialog):
             self.target_language_combo.currentTextChanged, self._update_generate_enabled
         )
 
+        if self.deck_combo.currentData() is not None:
+            self._on_deck_changed(self.deck_combo.currentIndex())
+
     def _get_integer_setting(
         self,
         setting_name: str,
@@ -407,6 +414,16 @@ class StorytellerWindow(QDialog):
         for deck in mw.col.decks.all_names_and_ids(include_filtered=False):
             self.deck_combo.addItem(deck.name, int(deck.id))
 
+        configured_deck_id = self.settings.get("deck_id")
+        if configured_deck_id is not None and isinstance(configured_deck_id, int):
+            try:
+                deck_index = self.deck_combo.findData(int(configured_deck_id))
+            except (TypeError, ValueError):
+                deck_index = -1
+
+            if deck_index >= 0:
+                self.deck_combo.setCurrentIndex(deck_index)
+
     def _get_selected_deck_id(self) -> int | None:
         deck_id = self.deck_combo.currentData()
         return int(deck_id) if deck_id is not None else None
@@ -443,8 +460,15 @@ class StorytellerWindow(QDialog):
             self.model_combo.addItems(models)
             self.model_combo.setEnabled(bool(models))
 
+            configured_model = str(self.settings.get("model", ""))
+
+            if configured_model:
+                model_index = self.model_combo.findText(configured_model)
+                if model_index >= 0:
+                    self.model_combo.setCurrentIndex(model_index)
+
             if models:
-                self.status_label.setText("Choose a model use for generation.")
+                self.status_label.setText("Choose the model used for generation.")
             else:
                 self.status_label.setText("This provider has no available models.")
 
@@ -504,7 +528,14 @@ class StorytellerWindow(QDialog):
                 self.field_combo.addItem(field_name, field_name)
 
             self.field_combo.setEnabled(bool(fields))
+
             if fields:
+                # restore previously selected field
+                if self.configured_note_field:
+                    field_index = self.field_combo.findData(self.configured_note_field)
+                    if field_index >= 0:
+                        self.field_combo.setCurrentIndex(field_index)
+
                 self.status_label.setText("Choose a field to preview its values.")
             else:
                 self.status_label.setText("This deck has no notes with fields.")
@@ -552,8 +583,8 @@ class StorytellerWindow(QDialog):
         can_generate = (
             bool(self._vocabulary_assessments)
             and self.provider_name in PROVIDERS.keys()
-            and bool(self.model_combo.currentText())
             and self.model_combo.isEnabled()
+            and bool(self.model_combo.currentText())
             and not self._generation_running
         )
         self.generate_button.setEnabled(can_generate)
@@ -825,6 +856,8 @@ class StorytellerWindow(QDialog):
         )
 
     def _on_generate_clicked(self, _checked: bool = False):
+        self._save_settings()
+
         assessments = self._vocabulary_assessments
         deck_id = self._get_selected_deck_id()
         field_name = self.field_combo.currentData()
@@ -919,3 +952,27 @@ class StorytellerWindow(QDialog):
             .without_collection()
             .run_in_background()
         )
+
+    def _save_settings(self):
+        self.settings.update(
+            {
+                "provider": self.provider_combo.currentText(),
+                "model": self.model_combo.currentText() or "",
+                "deck_id": self._get_selected_deck_id(),
+                "note_field": self.field_combo.currentData(),
+                "target_language": self.target_language_combo.currentText(),
+                "cefr_level": self.cefr_level_combo.currentText(),
+                "passage_length_words": self.passage_length_input.value(),
+                "formality": self.formality_combo.currentText(),
+                "theme": self.theme_input.text(),
+            }
+        )
+        mw.addonManager.writeConfig(__name__, self.settings)
+
+    def closeEvent(self, event):
+        self._save_settings()
+        super().closeEvent(event)
+
+    def reject(self):
+        self._save_settings()
+        super().reject()
