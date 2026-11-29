@@ -1,1 +1,1 @@
-{"disabled": false, "mod": 0, "conflicts": [], "max_point_version": 0, "min_point_version": 0, "branch_index": 0, "update_enabled": true}
+{"disabled": false, "mod": 0, "conflicts": [], "max_point_version": 0, "min_point_version": 0, "branch_index": 0, "update_enabled": true, "config": {"provider": "AI Horde", "model": "Choose a model...", "target_language": "Auto-detect", "cefr_level": "A2", "passage_length_words": 200, "request_timeout_seconds": 90, "max_output_tokens": 16384, "max_familiar_words": 80, "max_learning_words": 40}}

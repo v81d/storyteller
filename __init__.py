@@ -1,6 +1,5 @@
 from aqt import mw
-from aqt.qt import QAction
-from aqt.utils import qconnect
+from aqt.qt import QAction, qconnect
 
 from .ui.main_window import StorytellerWindow
 
