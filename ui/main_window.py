@@ -427,7 +427,7 @@ class StorytellerWindow(QDialog):
         self.status_label.setText("Getting available models...")
 
         def load_models(_collection: Collection) -> list[str]:
-            provider: BaseProvider = PROVIDERS[self.provider_name](
+            provider: BaseProvider = PROVIDERS[selected_provider_name](
                 timeout_seconds=self.request_timeout_seconds
             )
             return provider.get_models()
@@ -873,11 +873,12 @@ class StorytellerWindow(QDialog):
         provider: BaseProvider = PROVIDERS[self.provider_name](
             timeout_seconds=self.request_timeout_seconds
         )
+        selected_model = self.model_combo.currentText()
 
         def request_passage(_collection: Collection) -> str:
             return generate_reading_passage(
                 provider=provider,
-                model=self.model_combo.currentText(),
+                model=selected_model,
                 familiar_words=familiar_words,
                 learning_words=learning_words,
                 target_language=target_language,
