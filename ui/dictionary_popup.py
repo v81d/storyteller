@@ -1,6 +1,7 @@
 from collections.abc import Sequence
 from urllib.parse import urlencode
 
+from aqt import QHBoxLayout, QPushButton
 from aqt.qt import (
     QAbstractItemView,
     QDialog,
@@ -28,9 +29,29 @@ class DictionaryPopup(QDialog):
         self.popup_layout.setContentsMargins(12, 10, 12, 12)
         self.popup_layout.setSpacing(6)
 
+        self.header_layout = QHBoxLayout()
+        self.header_layout.setSpacing(6)
+
         self.heading_label = QLabel("Dictionary", self)
         self.heading_label.setStyleSheet("font-weight: bold; font-size: 14px;")
-        self.popup_layout.addWidget(self.heading_label)
+        self.header_layout.addWidget(self.heading_label)
+
+        self.header_layout.addStretch()
+
+        self.close_button = QPushButton("×", self)
+        self.close_button.setFixedSize(24, 24)
+        self.close_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.close_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.close_button.setStyleSheet("""
+            QPushButton {
+                padding-left: 0px;
+                padding-right: 0px;
+            }
+        """)
+        self.close_button.clicked.connect(self.close)
+        self.header_layout.addWidget(self.close_button)
+
+        self.popup_layout.addLayout(self.header_layout)
 
         self.description_label = QLabel()
         self.description_label.setWordWrap(True)
@@ -93,7 +114,7 @@ class DictionaryPopup(QDialog):
         return (
             margins.top()
             + margins.bottom()
-            + self.heading_label.sizeHint().height()
+            + self.close_button.sizeHint().height()
             + description_height
             + table_height
             + max(self.popup_layout.spacing(), 0) * 2
