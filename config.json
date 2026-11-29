@@ -6,6 +6,8 @@
   "target_language": "",
   "cefr_level": "A2",
   "passage_length_words": 200,
+  "formality": "",
+  "theme": "",
   "request_timeout_seconds": 90,
   "max_output_tokens": 16384,
   "max_familiar_words": 80,

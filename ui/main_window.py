@@ -220,10 +220,21 @@ class StorytellerWindow(QDialog):
                 "Technical",
             ]
         )
+
+        configured_formality = str(self.settings.get("formality", "")).strip()
+        if configured_formality:
+            formality_index = self.formality_combo.findText(configured_formality)
+            if formality_index >= 0:
+                self.formality_combo.setCurrentIndex(formality_index)
+
         modifiers_form.addRow("Formality:", self.formality_combo)
 
         self.theme_input = QLineEdit()
         self.theme_input.setPlaceholderText("The topic of the passage (optional)")
+
+        configured_theme = str(self.settings.get("theme", "")).strip()
+        self.theme_input.setText(configured_theme)
+
         modifiers_form.addRow("Theme:", self.theme_input)
 
         settings_layout.addLayout(modifiers_form)
@@ -952,6 +963,8 @@ class StorytellerWindow(QDialog):
                 "target_language": self.target_language_combo.currentText(),
                 "cefr_level": self.cefr_level_combo.currentText(),
                 "passage_length_words": self.passage_length_input.value(),
+                "formality": self.formality_combo.currentText(),
+                "theme": self.theme_input.text(),
             }
         )
         mw.addonManager.writeConfig(__name__, self.settings)
