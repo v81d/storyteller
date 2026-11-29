@@ -8,7 +8,7 @@ from .base import BaseProvider, ProviderError
 
 class KiloProvider(BaseProvider):
     CHAT_COMPLETIONS_URL = "https://ai-gateway.kilo.ai/api/v1/chat/completions"
-    DEFAULT_MODEL_ID = "baidu/ernie-5.5-flash-preview:free"  # NOTE: volatile
+    MODELS_URL = "https://ai-gateway.kilo.ai/api/v1/models"
     DEFAULT_REASONING_EFFORT = "none"
 
     def __init__(
@@ -17,12 +17,13 @@ class KiloProvider(BaseProvider):
     ):
         self.timeout_seconds = timeout_seconds
 
-    def generate(self, prompt: str, max_tokens: int = 16384) -> str:
+    def generate(self, prompt: str, model: str, max_tokens: int = 16384) -> str:
         """
         Generate a passage using the Kilo endpoint.
 
         Args:
             prompt (str): The instructions and vocabulary for the passage.
+            model (str): The model ID to use for generation.
             max_tokens (int): The maximum number of response tokens.
 
         Returns:
@@ -41,7 +42,7 @@ class KiloProvider(BaseProvider):
             raise ProviderError("The request timeout must be positive.")
 
         request_payload = {
-            "model": self.DEFAULT_MODEL_ID,
+            "model": model,
             "messages": [{"role": "user", "content": prompt}],
             "max_tokens": max_tokens,
             "reasoning_effort": self.DEFAULT_REASONING_EFFORT,
@@ -184,6 +185,74 @@ class KiloProvider(BaseProvider):
             )
 
         return passage_text.strip()
+
+    def get_models(self) -> list[str]:
+        """
+        Get a list of available models from Kilo.
+
+        Returns:
+            list[str]: The available model names.
+
+        Raises:
+            ProviderError: The request failed or the response is invalid.
+        """
+
+        request = urllib.request.Request(
+            self.MODELS_URL,
+            headers={
+                "Accept": "application/json",
+                "Content-Type": "application/json",
+            },
+            method="GET",
+        )
+
+        try:
+            with urllib.request.urlopen(
+                request, timeout=self.timeout_seconds
+            ) as response:
+                response_bytes = response.read()
+            response_body = response_bytes.decode("utf-8")
+        except Exception as error:
+            raise ProviderError(
+                f"Could not get a list of models from Kilo: {error}",
+                retryable=True,
+            )
+
+        try:
+            response_data = json.loads(response_body)
+        except (json.JSONDecodeError, UnicodeDecodeError) as error:
+            message = "Kilo returned a response that was not valid JSON."
+            raise ProviderError(message) from error
+
+        if not isinstance(response_data, dict):
+            raise ProviderError("Kilo returned an unexpected response format.")
+
+        models = response_data.get("data")
+        if not isinstance(models, list) or not models:
+            raise ProviderError("Kilo returned no models.")
+
+        def is_valid_model(model: dict) -> bool:
+            # must have an id
+            if not model.get("id"):
+                return False
+
+            # must be free
+            if not model.get("isFree"):
+                return False
+
+            architecture = model.get("architecture", {})
+
+            # must accept text input
+            if not "text" in architecture.get("input_modalities", []):
+                return False
+
+            # must produce text output
+            if not "text" in architecture.get("output_modalities", []):
+                return False
+
+            return True
+
+        return [model.get("id") for model in models if is_valid_model(model)]
 
     @staticmethod
     def _get_error_detail(error_body: str) -> str:

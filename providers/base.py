@@ -11,5 +11,8 @@ class ProviderError(RuntimeError):
 
 
 class BaseProvider:
-    def generate(self, prompt: str, max_tokens: int = 16384) -> str:
+    def generate(self, prompt: str, model: str, max_tokens: int = 16384) -> str:
         raise NotImplementedError("Provider subclasses must implement generate().")
+
+    def get_models(self) -> list[str]:
+        raise NotImplementedError("Provider subclasses must implement get_models().")
