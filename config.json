@@ -1,6 +1,8 @@
 {
   "provider": "Kilo",
   "model": "kilo-auto/free",
+  "deck_id": null,
+  "note_field": null,
   "target_language": "",
   "cefr_level": "A2",
   "passage_length_words": 200,

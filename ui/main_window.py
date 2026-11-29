@@ -53,6 +53,7 @@ class StorytellerWindow(QDialog):
 
         self.settings = settings or {}
         self.provider_name = str(self.settings.get("provider", ""))
+        self.configured_note_field = str(self.settings.get("note_field") or "").strip()
         self.request_timeout_seconds = self._get_integer_setting(
             "request_timeout_seconds", 90, 1, 300
         )
@@ -338,6 +339,9 @@ class StorytellerWindow(QDialog):
             self.target_language_combo.currentTextChanged, self._update_generate_enabled
         )
 
+        if self.deck_combo.currentData() is not None:
+            self._on_deck_changed(self.deck_combo.currentIndex())
+
     def _get_integer_setting(
         self,
         setting_name: str,
@@ -398,6 +402,16 @@ class StorytellerWindow(QDialog):
         # should not be included here
         for deck in mw.col.decks.all_names_and_ids(include_filtered=False):
             self.deck_combo.addItem(deck.name, int(deck.id))
+
+        configured_deck_id = self.settings.get("deck_id")
+        if configured_deck_id is not None and isinstance(configured_deck_id, int):
+            try:
+                deck_index = self.deck_combo.findData(int(configured_deck_id))
+            except (TypeError, ValueError):
+                deck_index = -1
+
+            if deck_index >= 0:
+                self.deck_combo.setCurrentIndex(deck_index)
 
     def _get_selected_deck_id(self) -> int | None:
         deck_id = self.deck_combo.currentData()
@@ -503,7 +517,14 @@ class StorytellerWindow(QDialog):
                 self.field_combo.addItem(field_name, field_name)
 
             self.field_combo.setEnabled(bool(fields))
+
             if fields:
+                # restore previously selected field
+                if self.configured_note_field:
+                    field_index = self.field_combo.findData(self.configured_note_field)
+                    if field_index >= 0:
+                        self.field_combo.setCurrentIndex(field_index)
+
                 self.status_label.setText("Choose a field to preview its values.")
             else:
                 self.status_label.setText("This deck has no notes with fields.")
@@ -552,7 +573,6 @@ class StorytellerWindow(QDialog):
             bool(self._vocabulary_assessments)
             and self.provider_name in PROVIDERS.keys()
             and self.model_combo.isEnabled()
-            and self.model_combo.currentData() is not None
             and bool(self.model_combo.currentText())
             and not self._generation_running
         )
@@ -926,7 +946,9 @@ class StorytellerWindow(QDialog):
         self.settings.update(
             {
                 "provider": self.provider_combo.currentText(),
-                "model": self.model_combo.currentText(),
+                "model": self.model_combo.currentText() or "",
+                "deck_id": self._get_selected_deck_id(),
+                "note_field": self.field_combo.currentData(),
                 "target_language": self.target_language_combo.currentText(),
                 "cefr_level": self.cefr_level_combo.currentText(),
                 "passage_length_words": self.passage_length_input.value(),
