@@ -12,8 +12,9 @@ def generate_reading_passage(
     target_language: str,
     cefr_level: str,
     passage_length_words: int,
-    formality: str = "Neutral",
-    theme: str = "",
+    formality: str,
+    style: str,
+    theme: str,
     max_tokens: int = 16384,
     max_familiar_words: int = 80,
     max_learning_words: int = 40,
@@ -30,6 +31,7 @@ def generate_reading_passage(
         cefr_level (str): The CEFR level of the passage.
         passage_length_words (int): The approximate length of the passage.
         formality (str): The formality of the passage.
+        style (str): The style of the passage.
         theme (str): The theme of the passage.
         max_tokens (int): The response token limit.
         max_familiar_words (int): The maximum number of familiar words sent in the prompt.
@@ -53,6 +55,7 @@ def generate_reading_passage(
         cefr_level=cefr_level,
         passage_length_words=passage_length_words,
         formality=formality,
+        style=style,
         theme=theme,
     )
 

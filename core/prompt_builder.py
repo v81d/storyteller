@@ -7,8 +7,9 @@ def build_prompt(
     target_language: str,
     cefr_level: str,
     passage_length_words: int,
-    formality: str = "Neutral",
-    theme: str = "",
+    formality: str,
+    style: str,
+    theme: str,
 ) -> str:
     """
     Create the prompt for one reading passage.
@@ -20,6 +21,7 @@ def build_prompt(
         cefr_level (str): The CEFR level of the passage.
         passage_length_words (int): The approximate length of the passage.
         formality (str): The formality of the passage.
+        style (str): The style of the passage.
         theme (str): The theme of the passage.
 
     Returns:
@@ -44,6 +46,7 @@ def build_prompt(
 
 Approximate length: {passage_length_words} words
 Formality: {formality}
+Style: {style}
 Theme: {passage_theme}
 
 Vocabulary the learner is already familiar with: {familiar_words}
