@@ -6,6 +6,7 @@ from .prompt_builder import build_prompt
 
 def generate_reading_passage(
     provider: BaseProvider,
+    model: str,
     familiar_words: Sequence[str],
     learning_words: Sequence[str],
     target_language: str,
@@ -22,6 +23,7 @@ def generate_reading_passage(
 
     Args:
         provider (BaseProvider): The provider used for making the passage.
+        model (str): The model ID to use for generation.
         familiar_words (Sequence[str]): The words marked as familiar.
         learning_words (Sequence[str]): The words to review.
         target_language (str): The language of the passage.
@@ -54,7 +56,7 @@ def generate_reading_passage(
         theme=theme,
     )
 
-    passage_text = provider.generate(prompt, max_tokens=max_tokens).strip()
+    passage_text = provider.generate(prompt, model=model, max_tokens=max_tokens).strip()
     if not passage_text:
         raise ProviderError("The provider returned an empty passage.")
 
