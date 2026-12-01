@@ -16,6 +16,7 @@ from aqt.qt import (
     QPlainTextEdit,
     QPushButton,
     QScrollArea,
+    QSizePolicy,
     QSpinBox,
     QSplitter,
     Qt,
@@ -183,7 +184,7 @@ class StorytellerWindow(QDialog):
         generation_layout.addWidget(self.target_language_combo, 1)
 
         generation_layout.addWidget(QLabel("CEFR Level:"))
-        self.cefr_level_combo = QComboBox(self)
+        self.cefr_level_combo = QComboBox()
         self.cefr_level_combo.addItems(["A1", "A2", "B1", "B2", "C1", "C2"])
         configured_cefr_level = str(self.settings.get("cefr_level", "A2"))
         configured_cefr_index = self.cefr_level_combo.findText(configured_cefr_level)
@@ -194,13 +195,32 @@ class StorytellerWindow(QDialog):
         generation_layout.addWidget(self.cefr_level_combo, 1)
 
         generation_layout.addWidget(QLabel("Length:"))
-        self.passage_length_input = QSpinBox(self)
+        self.passage_length_input = QSpinBox()
         self.passage_length_input.setRange(50, 1200)
         self.passage_length_input.setSuffix(" words")
         self.passage_length_input.setValue(
             self._get_integer_setting("passage_length_words", 200, 50, 1200)
         )
         generation_layout.addWidget(self.passage_length_input, 1)
+
+        # TODO: add extra settings for learning and familiar words
+        self.extras_button = QPushButton("⋯")
+        self.extras_button.setToolTip("Extra options")
+        self.extras_button.setSizePolicy(
+            QSizePolicy.Policy.Fixed,
+            QSizePolicy.Policy.Preferred,
+        )
+        self.extras_button.setFixedSize(
+            self.extras_button.sizeHint().height(),
+            self.extras_button.sizeHint().height(),
+        )
+        self.extras_button.setStyleSheet("""
+            QPushButton {
+                padding-left: 0px;
+                padding-right: 0px;
+            }
+        """)
+        generation_layout.addWidget(self.extras_button)
 
         settings_layout.addLayout(generation_layout)
 
