@@ -24,6 +24,7 @@ class ExtraOptionsDialog(QDialog):
         self.max_tokens_spin = QSpinBox()
         self.max_tokens_spin.setRange(512, 32768)
         self.max_tokens_spin.setSingleStep(512)
+        self.max_tokens_spin.setSuffix(" tokens")
         self.max_tokens_spin.setValue(
             self._get_integer_setting("max_tokens_spin", 16384, 512, 32768)
         )
@@ -31,6 +32,7 @@ class ExtraOptionsDialog(QDialog):
 
         self.familiar_words_spin = QSpinBox()
         self.familiar_words_spin.setRange(0, 200)
+        self.familiar_words_spin.setSuffix(" words")
         self.familiar_words_spin.setValue(
             self._get_integer_setting("max_familiar_words", 80, 0, 200)
         )
@@ -38,6 +40,7 @@ class ExtraOptionsDialog(QDialog):
 
         self.learning_words_spin = QSpinBox()
         self.learning_words_spin.setRange(0, 200)
+        self.learning_words_spin.setSuffix(" words")
         self.learning_words_spin.setValue(
             self._get_integer_setting("max_learning_words", 80, 0, 200)
         )
