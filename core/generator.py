@@ -1,3 +1,4 @@
+import random
 from collections.abc import Sequence
 
 from ..providers.base import BaseProvider, ProviderError
@@ -49,8 +50,12 @@ def generate_reading_passage(
         raise ValueError("Vocabulary limits cannot be negative.")
 
     prompt = build_prompt(
-        familiar_words=familiar_words[:max_familiar_words],
-        learning_words=learning_words[:max_learning_words],
+        familiar_words=random.sample(
+            familiar_words, min(len(familiar_words), max_familiar_words)
+        ),
+        learning_words=random.sample(
+            learning_words, min(len(familiar_words), max_learning_words)
+        ),
         target_language=target_language,
         cefr_level=cefr_level,
         passage_length_words=passage_length_words,
