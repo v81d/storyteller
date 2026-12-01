@@ -39,6 +39,7 @@ from ..core.generator import generate_reading_passage
 from ..providers import PROVIDERS
 from ..providers.base import BaseProvider
 from .dictionary_popup import DictionaryPopup
+from .extra_options import ExtraOptionsDialog
 
 
 class StorytellerWindow(QDialog):
@@ -392,6 +393,7 @@ class StorytellerWindow(QDialog):
         qconnect(self.provider_combo.currentIndexChanged, self._on_provider_changed)
         qconnect(self.deck_combo.currentIndexChanged, self._on_deck_changed)
         qconnect(self.field_combo.currentIndexChanged, self._on_field_changed)
+        qconnect(self.extras_button.clicked, self._on_extra_options_clicked)
         qconnect(self.preview_button.clicked, self._on_preview_clicked)
         qconnect(self.generate_button.clicked, self._on_generate_clicked)
         qconnect(
@@ -635,6 +637,16 @@ class StorytellerWindow(QDialog):
 
         self._update_preview_enabled()
         self._update_generate_enabled()
+
+    def _on_extra_options_clicked(self):
+        extra_options_dialog = ExtraOptionsDialog(self, self.settings)
+
+        if extra_options_dialog.exec() == QDialog.DialogCode.Accepted:
+            self.request_timeout_seconds = self.settings["request_timeout_seconds"]
+            self.max_output_tokens = self.settings["max_output_tokens"]
+            self.max_familiar_words = self.settings["max_familiar_words"]
+            self.max_learning_words = self.settings["max_learning_words"]
+            self._save_settings()
 
     def _update_generate_enabled(self, _value: str = ""):
         can_generate = (
@@ -1025,6 +1037,10 @@ class StorytellerWindow(QDialog):
                 "formality": self.formality_combo.currentText(),
                 "style": self.style_combo.currentText(),
                 "theme": self.theme_input.text(),
+                "request_timeout_seconds": self.request_timeout_seconds,
+                "max_output_tokens": self.max_output_tokens,
+                "max_familiar_words": self.max_familiar_words,
+                "max_learning_words": self.max_learning_words,
             }
         )
         mw.addonManager.writeConfig(__name__, self.settings)

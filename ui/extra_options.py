@@ -1,0 +1,85 @@
+from aqt.qt import QDialog, QDialogButtonBox, QFormLayout, QSpinBox, Qt, QWidget
+
+
+class ExtraOptionsDialog(QDialog):
+    def __init__(
+        self, parent: QWidget | None = None, settings: dict[str, object] | None = None
+    ):
+        super().__init__(parent, Qt.WindowType.Dialog)
+        self.setWindowTitle("Storyteller - Extras")
+        self.setMinimumWidth(320)
+
+        self.settings = settings or {}
+
+        main_layout = QFormLayout(self)
+
+        self.request_timeout_spin = QSpinBox()
+        self.request_timeout_spin.setRange(5, 300)
+        self.request_timeout_spin.setSuffix(" seconds")
+        self.request_timeout_spin.setValue(
+            self._get_integer_setting("request_timeout_spin", 90, 5, 300)
+        )
+        main_layout.addRow("Request Timeout:", self.request_timeout_spin)
+
+        self.max_tokens_spin = QSpinBox()
+        self.max_tokens_spin.setRange(512, 32768)
+        self.max_tokens_spin.setSingleStep(512)
+        self.max_tokens_spin.setValue(
+            self._get_integer_setting("max_tokens_spin", 16384, 512, 32768)
+        )
+        main_layout.addRow("Maximum Output Tokens:", self.max_tokens_spin)
+
+        self.familiar_words_spin = QSpinBox()
+        self.familiar_words_spin.setRange(0, 200)
+        self.familiar_words_spin.setValue(
+            self._get_integer_setting("max_familiar_words", 80, 0, 200)
+        )
+        main_layout.addRow("Maximum Familiar Words:", self.familiar_words_spin)
+
+        self.learning_words_spin = QSpinBox()
+        self.learning_words_spin.setRange(0, 200)
+        self.learning_words_spin.setValue(
+            self._get_integer_setting("max_learning_words", 80, 0, 200)
+        )
+        main_layout.addRow("Maximum Learning Words:", self.learning_words_spin)
+
+        control_buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
+        )
+        control_buttons.accepted.connect(self.accept)
+        control_buttons.rejected.connect(self.reject)
+        main_layout.addRow(control_buttons)
+
+    def _get_integer_setting(
+        self,
+        setting_name: str,
+        default_value: int,
+        minimum_value: int,
+        maximum_value: int,
+    ) -> int:
+        configured_value = self.settings.get(setting_name, default_value)
+
+        if isinstance(configured_value, bool):
+            setting_value = default_value
+        elif isinstance(configured_value, int):
+            setting_value = configured_value
+        elif isinstance(configured_value, str):
+            try:
+                setting_value = int(configured_value)
+            except ValueError:
+                setting_value = default_value
+        else:
+            setting_value = default_value
+
+        return max(minimum_value, min(setting_value, maximum_value))
+
+    def accept(self):
+        self.settings.update(
+            {
+                "request_timeout_seconds": self.request_timeout_spin.value(),
+                "max_output_tokens": self.max_tokens_spin.value(),
+                "max_familiar_words": self.familiar_words_spin.value(),
+                "max_learning_words": self.learning_words_spin.value(),
+            }
+        )
+        super().accept()
