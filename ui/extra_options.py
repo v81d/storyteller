@@ -69,6 +69,19 @@ class ExtraOptionsDialog(QDialog):
                 VocabularySortMode.LENGTH_ASCENDING,
             ]
         )
+
+        configured_vocabulary_sort_mode = str(
+            self.settings.get("vocabulary_sort_mode", "")
+        ).strip()
+        if configured_vocabulary_sort_mode:
+            vocabulary_sort_mode_index = self.vocabulary_sort_mode_combo.findText(
+                configured_vocabulary_sort_mode
+            )
+            if vocabulary_sort_mode_index >= 0:
+                self.vocabulary_sort_mode_combo.setCurrentIndex(
+                    vocabulary_sort_mode_index
+                )
+
         main_layout.addRow("Vocabulary Sort Mode:", self.vocabulary_sort_mode_combo)
 
         control_buttons = QDialogButtonBox(
@@ -108,6 +121,7 @@ class ExtraOptionsDialog(QDialog):
                 "max_output_tokens": self.max_tokens_spin.value(),
                 "max_familiar_words": self.familiar_words_spin.value(),
                 "max_learning_words": self.learning_words_spin.value(),
+                "vocabulary_sort_mode": self.vocabulary_sort_mode_combo.currentText(),
             }
         )
         super().accept()

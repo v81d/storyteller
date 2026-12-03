@@ -12,5 +12,6 @@
   "request_timeout_seconds": 90,
   "max_output_tokens": 16384,
   "max_familiar_words": 80,
-  "max_learning_words": 40
+  "max_learning_words": 40,
+  "vocabulary_sort_mode": "Random"
 }
