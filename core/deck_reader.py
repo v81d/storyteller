@@ -1,4 +1,5 @@
 import unicodedata
+from enum import Enum
 from threading import Event
 
 from anki.collection import Collection
@@ -21,6 +22,16 @@ FAMILIARITY_CATEGORY_ORDER = {
     FamiliarityCategory.LEARNING: 1,
     FamiliarityCategory.FAMILIAR: 2,
 }
+
+
+class VocabularySortMode(str, Enum):
+    RANDOM = "Random"
+    RECENCY_DESCENDING = "Most Recent to Least Recent"
+    RECENCY_ASCENDING = "Least Recent to Most Recent"
+    FAMILIARITY_DESCENDING = "Most Familiar to Least Familiar"
+    FAMILIARITY_ASCENDING = "Least Familiar to Most Familiar"
+    LENGTH_DESCENDING = "Longest to Shortest"
+    LENGTH_ASCENDING = "Shortest to Longest"
 
 
 def clean_string(value: str) -> str:

@@ -1,4 +1,14 @@
-from aqt.qt import QDialog, QDialogButtonBox, QFormLayout, QSpinBox, Qt, QWidget
+from aqt.qt import (
+    QComboBox,
+    QDialog,
+    QDialogButtonBox,
+    QFormLayout,
+    QSpinBox,
+    Qt,
+    QWidget,
+)
+
+from ..core.deck_reader import VocabularySortMode
 
 
 class ExtraOptionsDialog(QDialog):
@@ -45,6 +55,21 @@ class ExtraOptionsDialog(QDialog):
             self._get_integer_setting("max_learning_words", 80, 0, 200)
         )
         main_layout.addRow("Maximum Learning Words:", self.learning_words_spin)
+
+        # TODO: sort mode
+        self.vocabulary_sort_mode_combo = QComboBox()
+        self.vocabulary_sort_mode_combo.addItems(
+            [
+                VocabularySortMode.RANDOM,
+                VocabularySortMode.RECENCY_DESCENDING,
+                VocabularySortMode.RECENCY_ASCENDING,
+                VocabularySortMode.FAMILIARITY_DESCENDING,
+                VocabularySortMode.FAMILIARITY_ASCENDING,
+                VocabularySortMode.LENGTH_DESCENDING,
+                VocabularySortMode.LENGTH_ASCENDING,
+            ]
+        )
+        main_layout.addRow("Vocabulary Sort Mode:", self.vocabulary_sort_mode_combo)
 
         control_buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
