@@ -56,7 +56,6 @@ class ExtraOptionsDialog(QDialog):
         )
         main_layout.addRow("Maximum Learning Words:", self.learning_words_spin)
 
-        # TODO: sort mode
         self.vocabulary_sort_mode_combo = QComboBox()
         self.vocabulary_sort_mode_combo.addItems(
             [

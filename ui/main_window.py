@@ -30,6 +30,7 @@ from aqt.qt import (
 )
 
 from ..core.deck_reader import (
+    VocabularySortMode,
     assess_deck_vocabulary,
     get_deck_dictionary_entries,
     get_deck_fields,
@@ -640,12 +641,19 @@ class StorytellerWindow(QDialog):
 
     def _on_extra_options_clicked(self):
         extra_options_dialog = ExtraOptionsDialog(self, self.settings)
-
         if extra_options_dialog.exec() == QDialog.DialogCode.Accepted:
-            self.request_timeout_seconds = self.settings["request_timeout_seconds"]
-            self.max_output_tokens = self.settings["max_output_tokens"]
-            self.max_familiar_words = self.settings["max_familiar_words"]
-            self.max_learning_words = self.settings["max_learning_words"]
+            self.request_timeout_seconds = self._get_integer_setting(
+                "request_timeout_seconds", 90, 1, 300
+            )
+            self.max_output_tokens = self._get_integer_setting(
+                "max_output_tokens", 16384, 1, 16384
+            )
+            self.max_familiar_words = self._get_integer_setting(
+                "max_familiar_words", 80, 0, 200
+            )
+            self.max_learning_words = self._get_integer_setting(
+                "max_learning_words", 40, 0, 200
+            )
             self._save_settings()
 
     def _update_generate_enabled(self, _value: str = ""):
@@ -842,6 +850,18 @@ class StorytellerWindow(QDialog):
         deck_id = self._get_selected_deck_id()
         field_name = self.field_combo.currentData()
 
+        try:
+            vocabulary_sort_mode = VocabularySortMode(
+                str(
+                    self.settings.get(
+                        "vocabulary_sort_mode",
+                        VocabularySortMode.RANDOM.value,
+                    )
+                ).strip()
+            )
+        except:
+            vocabulary_sort_mode = VocabularySortMode.RANDOM
+
         if deck_id is None or field_name is None:
             return
 
@@ -864,7 +884,9 @@ class StorytellerWindow(QDialog):
         def analyze_vocabulary(
             collection: Collection,
         ) -> dict[str, FamiliarityEstimate]:
-            return assess_deck_vocabulary(collection, deck_id, field_name)
+            return assess_deck_vocabulary(
+                collection, deck_id, field_name, vocabulary_sort_mode
+            )
 
         def show_vocabulary(
             assessments: dict[str, FamiliarityEstimate],
@@ -945,6 +967,7 @@ class StorytellerWindow(QDialog):
             )
             return
 
+        # preserves order given by preview
         familiar_words = [
             vocabulary_word
             for vocabulary_word, estimate in assessments.items()
@@ -955,6 +978,7 @@ class StorytellerWindow(QDialog):
             for vocabulary_word, estimate in assessments.items()
             if estimate.category == FamiliarityCategory.LEARNING
         ]
+
         selected_cefr_level = self.cefr_level_combo.currentText()
         selected_passage_length = self.passage_length_input.value()
         selected_formality = self.formality_combo.currentText()

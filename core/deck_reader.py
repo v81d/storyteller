@@ -1,3 +1,4 @@
+import random
 import unicodedata
 from enum import Enum
 from threading import Event
@@ -5,7 +6,7 @@ from threading import Event
 from anki.collection import Collection
 from anki.decks import DeckId
 from anki.notes import NoteId
-from anki.utils import strip_html
+from anki.utils import ids2str, strip_html
 
 from .difficulty import (
     CardProgress,
@@ -171,7 +172,10 @@ def get_deck_vocabulary(
 
 
 def assess_deck_vocabulary(
-    collection: Collection, deck_id: int, field_name: str
+    collection: Collection,
+    deck_id: int,
+    field_name: str,
+    vocabulary_sort_mode: VocabularySortMode,
 ) -> dict[str, FamiliarityEstimate]:
     """
     Get the vocabulary items with familiarity scores from the user's review progress.
@@ -180,6 +184,7 @@ def assess_deck_vocabulary(
         collection (Collection): The collection with the selected deck.
         deck_id (int): The ID of the selected deck.
         field_name (str): The name of the field.
+        vocabulary_sort_mode (VocabularySortMode): The sorting mode of the vocabulary.
 
     Returns:
         dict[str, FamiliarityEstimate]: The familiarity of each vocabulary item.
@@ -219,22 +224,119 @@ def assess_deck_vocabulary(
             )
         )
 
+    def get_last_reviewed_by_word() -> dict[str, int]:
+        """
+        Get the last reviewed cards by word.
+
+        Returns:
+            dict[str, int]: The words and the timestamp at which they were last reviewed.
+        """
+
+        deck_ids = [
+            DeckId(deck_id),
+            *(child_id for _, child_id in collection.decks.children(DeckId(deck_id))),
+        ]
+        rows = collection.db.all(
+            f"""
+            SELECT c.nid, MAX(r.id)
+            FROM cards AS c
+            JOIN revlog AS r ON r.cid = c.id
+            WHERE c.did IN {ids2str(deck_ids)}
+                AND c.queue != ?
+            GROUP BY c.nid
+            """,
+            SUSPENDED_QUEUE,
+        )
+
+        last_reviewed_by_word: dict[str, int] = {}
+
+        for note_id, timestamp in rows:
+            word = vocabulary_word_by_note_id.get(NoteId(note_id))
+            if word is not None:
+                last_reviewed_by_word[word] = max(
+                    last_reviewed_by_word.get(word, 0),
+                    timestamp,
+                )
+
+        return last_reviewed_by_word
+
     assessments = {
         vocabulary_word: estimate_vocabulary_familiarity(card_progress_records)
         for vocabulary_word, card_progress_records in card_progress_by_word.items()
     }
 
-    return dict(
-        sorted(
-            assessments.items(),
-            key=lambda item: (
-                FAMILIARITY_CATEGORY_ORDER[item[1].category],
-                item[1].score,
-                item[0].casefold(),
-            ),
-            reverse=True,
-        )
-    )
+    match vocabulary_sort_mode:
+        case VocabularySortMode.RANDOM:
+            items = list(assessments.items())
+            random.shuffle(items)
+            return dict(
+                sorted(
+                    items,
+                    key=lambda item: FAMILIARITY_CATEGORY_ORDER[
+                        item[1].category
+                    ],  # still keep familiar and learning at top
+                    reverse=True,
+                )
+            )
+        case VocabularySortMode.RECENCY_DESCENDING:
+            last_reviewed_by_word = get_last_reviewed_by_word()
+            return dict(
+                sorted(
+                    assessments.items(),
+                    key=lambda item: last_reviewed_by_word.get(item[0], 0),
+                    reverse=True,
+                )
+            )
+        case VocabularySortMode.RECENCY_ASCENDING:
+            last_reviewed_by_word = get_last_reviewed_by_word()
+            return dict(
+                sorted(
+                    assessments.items(),
+                    key=lambda item: last_reviewed_by_word.get(item[0], 0),
+                )
+            )
+        case VocabularySortMode.FAMILIARITY_DESCENDING:
+            return dict(
+                sorted(
+                    assessments.items(),
+                    key=lambda item: (
+                        FAMILIARITY_CATEGORY_ORDER[item[1].category],
+                        item[1].score,
+                    ),
+                    reverse=True,
+                )
+            )
+        case VocabularySortMode.FAMILIARITY_ASCENDING:
+            return dict(
+                sorted(
+                    assessments.items(),
+                    key=lambda item: (
+                        -FAMILIARITY_CATEGORY_ORDER[item[1].category],
+                        item[1].score,
+                    ),
+                )
+            )
+        case VocabularySortMode.LENGTH_DESCENDING:
+            return dict(
+                sorted(
+                    assessments.items(),
+                    key=lambda item: (
+                        FAMILIARITY_CATEGORY_ORDER[item[1].category],
+                        len(item[0]),
+                    ),
+                    reverse=True,
+                )
+            )
+        case VocabularySortMode.LENGTH_ASCENDING:
+            return dict(
+                sorted(
+                    assessments.items(),
+                    key=lambda item: (
+                        -FAMILIARITY_CATEGORY_ORDER[item[1].category],
+                        len(item[0]),
+                    ),
+                )
+            )
 
 
 def get_deck_dictionary_entries(
