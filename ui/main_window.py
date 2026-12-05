@@ -6,6 +6,7 @@ from aqt.operations import QueryOp
 from aqt.qt import (
     QAbstractItemView,
     QComboBox,
+    QDesktopServices,
     QDialog,
     QFormLayout,
     QHBoxLayout,
@@ -24,6 +25,7 @@ from aqt.qt import (
     QTableWidgetItem,
     QTabWidget,
     QTimer,
+    QUrl,
     QVBoxLayout,
     QWidget,
     qconnect,
@@ -120,6 +122,24 @@ class StorytellerWindow(QDialog):
 
         api_layout.addWidget(self.provider_combo, 1)
 
+        self.provider_info_button = QPushButton("⋯")
+        self.provider_info_button.setToolTip("Provider info")
+        self.provider_info_button.setSizePolicy(
+            QSizePolicy.Policy.Fixed,
+            QSizePolicy.Policy.Preferred,
+        )
+        self.provider_info_button.setFixedSize(
+            self.provider_info_button.sizeHint().height(),
+            self.provider_info_button.sizeHint().height(),
+        )
+        self.provider_info_button.setStyleSheet("""
+            QPushButton {
+                padding-left: 0px;
+                padding-right: 0px;
+            }
+        """)
+        api_layout.addWidget(self.provider_info_button)
+
         api_layout.addWidget(QLabel("Model:"))
         self.model_combo = QComboBox()
         self.model_combo.addItem("Choose a model...", None)
@@ -205,7 +225,6 @@ class StorytellerWindow(QDialog):
         )
         generation_layout.addWidget(self.passage_length_input, 1)
 
-        # TODO: add extra settings for learning and familiar words
         self.extras_button = QPushButton("⋯")
         self.extras_button.setToolTip("Extra options")
         self.extras_button.setSizePolicy(
@@ -392,6 +411,7 @@ class StorytellerWindow(QDialog):
         self._on_provider_changed()  # get models once on init
 
         qconnect(self.provider_combo.currentIndexChanged, self._on_provider_changed)
+        qconnect(self.provider_info_button.clicked, self._on_provider_info_clicked)
         qconnect(self.deck_combo.currentIndexChanged, self._on_deck_changed)
         qconnect(self.field_combo.currentIndexChanged, self._on_field_changed)
         qconnect(self.extras_button.clicked, self._on_extra_options_clicked)
@@ -504,7 +524,7 @@ class StorytellerWindow(QDialog):
         self.status_label.setText("Getting available models...")
 
         def load_models(_collection: Collection) -> list[str]:
-            provider: BaseProvider = PROVIDERS[selected_provider_name](
+            provider: BaseProvider = PROVIDERS[selected_provider_name]["class"](
                 timeout_seconds=self.request_timeout_seconds
             )
             return provider.get_models()
@@ -543,6 +563,13 @@ class StorytellerWindow(QDialog):
             .with_progress("Loading models...")
             .run_in_background()
         )
+
+    def _on_provider_info_clicked(self):
+        # TODO: add custom provider support
+        if self.provider_name != "Custom":
+            url = PROVIDERS[self.provider_name]["homepage"]
+            if url:
+                QDesktopServices.openUrl(QUrl(url))
 
     def _on_deck_changed(self, _index: int = 0):
         self._field_request_id += 1
@@ -997,7 +1024,7 @@ class StorytellerWindow(QDialog):
         self._clear_dictionary()
         self.status_label.setText("Generating the reading passage...")
 
-        provider: BaseProvider = PROVIDERS[self.provider_name](
+        provider: BaseProvider = PROVIDERS[self.provider_name]["class"](
             timeout_seconds=self.request_timeout_seconds
         )
         selected_model = self.model_combo.currentText()
