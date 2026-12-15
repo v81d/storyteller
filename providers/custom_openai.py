@@ -45,8 +45,12 @@ class CustomOpenAiProvider(BaseProvider):
             str: The generated passage text.
 
         Raises:
+            ValueError: The chat completions URL is missing or invalid.
             ProviderError: The request failed or the response is invalid.
         """
+
+        if not self.chat_completions_url:
+            raise ValueError("The chat completions URL is missing.")
 
         if not prompt.strip():
             # should not happen in this add-on
@@ -215,8 +219,12 @@ class CustomOpenAiProvider(BaseProvider):
             list[str]: The available model names.
 
         Raises:
+            ValueError: The models URL is missing.
             ProviderError: The request failed or the response is invalid.
         """
+
+        if not self.models_url:
+            raise ValueError("The models URL is missing.")
 
         request = urllib.request.Request(
             self.models_url,
