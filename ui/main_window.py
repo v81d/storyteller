@@ -41,6 +41,7 @@ from ..core.difficulty import FamiliarityCategory, FamiliarityEstimate
 from ..core.generator import generate_reading_passage
 from ..providers import PROVIDERS, ProviderType
 from ..providers.base import BaseProvider
+from .custom_openai_provider import CustomOpenAiProviderDialog
 from .dictionary_popup import DictionaryPopup
 from .extra_options import ExtraOptionsDialog
 
@@ -582,10 +583,20 @@ class StorytellerWindow(QDialog):
         )
 
     def _on_provider_info_clicked(self):
-        if PROVIDERS[self.provider_name]["type"] == ProviderType.BUILT_IN_PROVIDER:
-            url = PROVIDERS[self.provider_name]["homepage"]
-            if url:
-                QDesktopServices.openUrl(QUrl(url))
+        provider_metadata = PROVIDERS[self.provider_name]
+        match provider_metadata["type"]:
+            case ProviderType.BUILT_IN_PROVIDER:
+                # built-in providers should just open the provider homepage
+                url = provider_metadata["homepage"]
+                if url:
+                    QDesktopServices.openUrl(QUrl(url))
+            case ProviderType.CUSTOM_OPENAI_PROVIDER:
+                # TODO: custom providers should open provider config dialog
+                custom_openai_provider_dialog = CustomOpenAiProviderDialog(
+                    self, self.settings
+                )
+                if custom_openai_provider_dialog.exec() == QDialog.DialogCode.Accepted:
+                    pass
 
     def _on_deck_changed(self, _index: int = 0):
         self._field_request_id += 1
