@@ -142,9 +142,18 @@ class StorytellerWindow(QDialog):
         api_layout.addWidget(self.provider_info_button)
 
         api_layout.addWidget(QLabel("Model:"))
+
         self.model_combo = QComboBox()
+        self.model_combo.setEditable(True)
+        self.model_combo.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
         self.model_combo.addItem("Choose a model...", None)
         self.model_combo.setEnabled(False)
+
+        model_completer = self.model_combo.completer()
+        if model_completer is not None:
+            model_completer.setFilterMode(Qt.MatchFlag.MatchContains)
+            model_completer.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
+
         api_layout.addWidget(self.model_combo, 1)
 
         settings_layout.addLayout(api_layout)
@@ -556,23 +565,32 @@ class StorytellerWindow(QDialog):
 
             self.model_combo.clear()
             self.model_combo.addItems(models)
-            self.model_combo.setEnabled(bool(models))
+            self.model_combo.setEnabled(True)
 
             configured_model = str(self.settings.get("model", ""))
-
             if configured_model:
                 model_index = self.model_combo.findText(configured_model)
                 if model_index >= 0:
                     self.model_combo.setCurrentIndex(model_index)
+                else:
+                    self.model_combo.setCurrentText(configured_model)
 
             if models:
                 self.status_label.setText("Choose the model used for generation.")
             else:
-                self.status_label.setText("This provider has no available models.")
+                self.status_label.setText("This provider reported no available models.")
+
+            self._update_generate_enabled()
 
         def show_error(error: Exception):
             if request_id == self._model_request_id:
                 self.status_label.setText(f"Failed to get provider models: {error}")
+
+            # since no models were loaded, fall back to the user's saved model text
+            configured_model = str(self.settings.get("model", ""))
+            self.model_combo.setCurrentText(configured_model)
+
+            self._update_generate_enabled()
 
         (
             QueryOp(parent=self, op=load_models, success=show_models)
