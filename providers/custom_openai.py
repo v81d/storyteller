@@ -7,7 +7,7 @@ import urllib.request
 from .base import BaseProvider, ProviderError
 
 
-class CustomOpenAIProvider(BaseProvider):
+class CustomOpenAiProvider(BaseProvider):
     def __init__(
         self,
         api_base_url: str,
@@ -15,10 +15,16 @@ class CustomOpenAIProvider(BaseProvider):
         timeout_seconds: float = 90,
     ):
         # example: "https://api.example.com/v1"
-        parsed_url = urllib.parse.urlsplit(api_base_url)
+        parsed_url = urllib.parse.urlsplit(api_base_url.rstrip("/"))
 
         if parsed_url.scheme not in ("http", "https"):
             raise urllib.error.URLError("API URL must start with http:// or https://.")
+        if not parsed_url.hostname:
+            raise urllib.error.URLError("API URL must have a hostname.")
+        if parsed_url.query or parsed_url.fragment:
+            raise urllib.error.URLError(
+                "API URL must not contain query strings or fragments."
+            )
 
         self.chat_completions_url = f"{api_base_url}/chat/completions"
         self.models_url = f"{api_base_url}/models"
