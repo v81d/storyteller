@@ -2,6 +2,7 @@ from aqt.qt import (
     QDialog,
     QDialogButtonBox,
     QFormLayout,
+    QLineEdit,
     Qt,
     QWidget,
 )
@@ -13,13 +14,32 @@ class CustomOpenAiProviderDialog(QDialog):
     ):
         super().__init__(parent, Qt.WindowType.Dialog)
         self.setWindowTitle("Storyteller - Configure Custom Provider")
-        self.setMinimumWidth(320)
+        self.setMinimumWidth(640)
 
         self.settings = settings or {}
 
         main_layout = QFormLayout(self)
 
-        # TODO: add the config options here
+        self.api_base_url_input = QLineEdit()
+        self.api_base_url_input.setPlaceholderText("The OpenAI-compatible API base URL")
+
+        configured_api_base_url = str(
+            self.settings.get("custom_openai_api_base_url", "")
+        ).strip()
+        self.api_base_url_input.setText(configured_api_base_url)
+
+        main_layout.addRow("API Base URL:", self.api_base_url_input)
+
+        self.api_key_input = QLineEdit()
+        self.api_key_input.setEchoMode(QLineEdit.EchoMode.Password)
+        self.api_key_input.setPlaceholderText(
+            "The API authentication key (if necessary)"
+        )
+
+        configured_api_key = str(self.settings.get("custom_openai_api_key", "")).strip()
+        self.api_key_input.setText(configured_api_key)
+
+        main_layout.addRow("API Key:", self.api_key_input)
 
         control_buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
@@ -54,8 +74,8 @@ class CustomOpenAiProviderDialog(QDialog):
     def accept(self):
         self.settings.update(
             {
-                "custom_openai_api_base_url": None,  # TODO: implement this stuff
-                "custom_openai_api_key": None,
+                "custom_openai_api_base_url": self.api_base_url_input.text(),
+                "custom_openai_api_key": self.api_key_input.text(),
             }
         )
         super().accept()

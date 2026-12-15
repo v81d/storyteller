@@ -591,7 +591,7 @@ class StorytellerWindow(QDialog):
                 if url:
                     QDesktopServices.openUrl(QUrl(url))
             case ProviderType.CUSTOM_OPENAI_PROVIDER:
-                # TODO: custom providers should open provider config dialog
+                # custom providers should open provider config dialog
                 custom_openai_provider_dialog = CustomOpenAiProviderDialog(
                     self, self.settings
                 )
