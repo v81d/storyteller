@@ -15,7 +15,8 @@ class CustomOpenAiProvider(BaseProvider):
         timeout_seconds: float = 90,
     ):
         # example: "https://api.example.com/v1"
-        parsed_url = urllib.parse.urlsplit(api_base_url.rstrip("/"))
+        normalized_url = api_base_url.rstrip("/")
+        parsed_url = urllib.parse.urlsplit(normalized_url)
 
         if parsed_url.scheme not in ("http", "https"):
             raise urllib.error.URLError("API URL must start with http:// or https://.")
@@ -26,8 +27,8 @@ class CustomOpenAiProvider(BaseProvider):
                 "API URL must not contain query strings or fragments."
             )
 
-        self.chat_completions_url = f"{api_base_url}/chat/completions"
-        self.models_url = f"{api_base_url}/models"
+        self.chat_completions_url = f"{normalized_url}/chat/completions"
+        self.models_url = f"{normalized_url}/models"
         self.api_key = api_key
         self.timeout_seconds = timeout_seconds
 
@@ -258,8 +259,6 @@ class CustomOpenAiProvider(BaseProvider):
             # must have an id
             if not model.get("id"):
                 return False
-
-            architecture = model.get("architecture", {})
 
             return True
 

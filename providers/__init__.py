@@ -1,6 +1,7 @@
 from enum import Enum
 
 from .ai_horde import AIHordeProvider
+from .custom_openai import CustomOpenAiProvider
 from .kilo import KiloProvider
 
 
@@ -22,7 +23,6 @@ PROVIDERS = {
     },
     "Custom (OpenAI-Compatible)": {
         "type": ProviderType.CUSTOM_PROVIDER,
-        "class": None,
-        "homepage": None,
-    },  # TODO: implement this
+        "class": CustomOpenAiProvider,
+    },
 }
