@@ -7,7 +7,7 @@ from .kilo import KiloProvider
 
 class ProviderType(Enum):
     BUILT_IN_PROVIDER = 1
-    CUSTOM_PROVIDER = 2
+    CUSTOM_OPENAI_PROVIDER = 2
 
 
 PROVIDERS = {
@@ -22,7 +22,7 @@ PROVIDERS = {
         "homepage": "https://aihorde.net",
     },
     "Custom (OpenAI-Compatible)": {
-        "type": ProviderType.CUSTOM_PROVIDER,
+        "type": ProviderType.CUSTOM_OPENAI_PROVIDER,
         "class": CustomOpenAiProvider,
     },
 }

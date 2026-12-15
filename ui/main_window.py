@@ -39,7 +39,7 @@ from ..core.deck_reader import (
 )
 from ..core.difficulty import FamiliarityCategory, FamiliarityEstimate
 from ..core.generator import generate_reading_passage
-from ..providers import PROVIDERS
+from ..providers import PROVIDERS, ProviderType
 from ..providers.base import BaseProvider
 from .dictionary_popup import DictionaryPopup
 from .extra_options import ExtraOptionsDialog
@@ -524,9 +524,26 @@ class StorytellerWindow(QDialog):
         self.status_label.setText("Getting available models...")
 
         def load_models(_collection: Collection) -> list[str]:
-            provider: BaseProvider = PROVIDERS[selected_provider_name]["class"](
-                timeout_seconds=self.request_timeout_seconds
-            )
+            provider_metadata = PROVIDERS[selected_provider_name]
+
+            match provider_metadata["type"]:
+                case ProviderType.BUILT_IN_PROVIDER:
+                    provider: BaseProvider = provider_metadata["class"](
+                        timeout_seconds=self.request_timeout_seconds
+                    )
+                case ProviderType.CUSTOM_OPENAI_PROVIDER:
+                    api_base_url = self.settings.get("custom_openai_api_base_url")
+                    if not api_base_url:
+                        raise ValueError(
+                            "No custom OpenAI-compatible provider has been configured yet."
+                        )
+
+                    provider: BaseProvider = provider_metadata["class"](
+                        api_base_url,
+                        api_key=self.settings.get("custom_openai_api_key"),
+                        timeout_seconds=self.request_timeout_seconds,
+                    )
+
             return provider.get_models()
 
         def show_models(models: list[str]):
@@ -565,8 +582,7 @@ class StorytellerWindow(QDialog):
         )
 
     def _on_provider_info_clicked(self):
-        # TODO: add custom provider support
-        if self.provider_name != "Custom":
+        if PROVIDERS[self.provider_name]["type"] == ProviderType.BUILT_IN_PROVIDER:
             url = PROVIDERS[self.provider_name]["homepage"]
             if url:
                 QDesktopServices.openUrl(QUrl(url))
@@ -1024,9 +1040,20 @@ class StorytellerWindow(QDialog):
         self._clear_dictionary()
         self.status_label.setText("Generating the reading passage...")
 
-        provider: BaseProvider = PROVIDERS[self.provider_name]["class"](
-            timeout_seconds=self.request_timeout_seconds
-        )
+        provider_metadata = PROVIDERS[self.provider_name]
+
+        match provider_metadata["type"]:
+            case ProviderType.BUILT_IN_PROVIDER:
+                provider: BaseProvider = provider_metadata["class"](
+                    timeout_seconds=self.request_timeout_seconds
+                )
+            case ProviderType.CUSTOM_OPENAI_PROVIDER:
+                provider: BaseProvider = provider_metadata["class"](
+                    api_base_url=self.settings.get("custom_openai_api_base_url"),
+                    api_key=self.settings.get("custom_openai_api_key"),
+                    timeout_seconds=self.request_timeout_seconds,
+                )
+
         selected_model = self.model_combo.currentText()
 
         def request_passage(_collection: Collection) -> str:
