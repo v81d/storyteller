@@ -78,7 +78,7 @@ class ExtraOptionsDialog(QDialog):
         self.learning_words_spin.setRange(0, 200)
         self.learning_words_spin.setSuffix(" words")
         self.learning_words_spin.setValue(
-            self._get_integer_setting("max_learning_words", 80, 0, 200)
+            self._get_integer_setting("max_learning_words", 40, 0, 200)
         )
         main_layout.addRow("Maximum Learning Words:", self.learning_words_spin)
 
