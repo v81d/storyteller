@@ -1,7 +1,9 @@
 from aqt.qt import (
+    QCheckBox,
     QComboBox,
     QDialog,
     QDialogButtonBox,
+    QDoubleSpinBox,
     QFormLayout,
     QSpinBox,
     Qt,
@@ -23,6 +25,25 @@ class ExtraOptionsDialog(QDialog):
 
         main_layout = QFormLayout(self)
         main_layout.setSpacing(10)
+
+        self.temperature_spin = QDoubleSpinBox()
+        self.temperature_spin.setRange(0, 2)
+        self.temperature_spin.setDecimals(2)
+        self.temperature_spin.setSingleStep(0.1)
+
+        use_provider_default = self.settings.get("temperature") is None
+
+        self.temperature_spin.setValue(self._get_float_setting("temperature", 1, 0, 2))
+        self.temperature_spin.setEnabled(not use_provider_default)
+
+        self.temperature_default_checkbox = QCheckBox("Use provider default")
+        self.temperature_default_checkbox.setChecked(use_provider_default)
+        self.temperature_default_checkbox.toggled.connect(
+            lambda checked: self.temperature_spin.setEnabled(not checked)
+        )
+
+        main_layout.addRow("Temperature:", self.temperature_spin)
+        main_layout.addRow(None, self.temperature_default_checkbox)
 
         self.request_timeout_spin = QSpinBox()
         self.request_timeout_spin.setRange(5, 300)
@@ -91,6 +112,29 @@ class ExtraOptionsDialog(QDialog):
         control_buttons.rejected.connect(self.reject)
         main_layout.addRow(control_buttons)
 
+    def _get_float_setting(
+        self,
+        setting_name: str,
+        default_value: float,
+        minimum_value: float,
+        maximum_value: float,
+    ) -> float:
+        configured_value = self.settings.get(setting_name, default_value)
+
+        if isinstance(configured_value, bool):
+            setting_value = default_value
+        elif isinstance(configured_value, int) or isinstance(configured_value, float):
+            setting_value = configured_value
+        elif isinstance(configured_value, str):
+            try:
+                setting_value = float(configured_value)
+            except ValueError:
+                setting_value = default_value
+        else:
+            setting_value = default_value
+
+        return max(minimum_value, min(setting_value, maximum_value))
+
     def _get_integer_setting(
         self,
         setting_name: str,
@@ -117,6 +161,11 @@ class ExtraOptionsDialog(QDialog):
     def accept(self):
         self.settings.update(
             {
+                "temperature": (
+                    None
+                    if self.temperature_default_checkbox.isChecked()
+                    else self.temperature_spin.value()
+                ),
                 "request_timeout_seconds": self.request_timeout_spin.value(),
                 "max_output_tokens": self.max_tokens_spin.value(),
                 "max_familiar_words": self.familiar_words_spin.value(),
