@@ -58,11 +58,11 @@ class ExtraOptionsDialog(QDialog):
         main_layout.addRow("Request Timeout:", self.request_timeout_spin)
 
         self.max_tokens_spin = QSpinBox()
-        self.max_tokens_spin.setRange(512, 32768)
+        self.max_tokens_spin.setRange(512, 16384)
         self.max_tokens_spin.setSingleStep(512)
         self.max_tokens_spin.setSuffix(" tokens")
         self.max_tokens_spin.setValue(
-            self._get_integer_setting("max_output_tokens", 16384, 512, 32768)
+            self._get_integer_setting("max_output_tokens", 16384, 512, 16384)
         )
         main_layout.addRow("Maximum Output Tokens:", self.max_tokens_spin)
 
