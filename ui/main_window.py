@@ -60,6 +60,7 @@ class StorytellerWindow(QDialog):
         self.settings = settings or {}
         self.provider_name = str(self.settings.get("provider", ""))
         self.configured_note_field = str(self.settings.get("note_field") or "").strip()
+        self.temperature = self._get_float_setting("temperature", None, 0, 2)
         self.request_timeout_seconds = self._get_integer_setting(
             "request_timeout_seconds", 90, 1, 300
         )
@@ -441,6 +442,32 @@ class StorytellerWindow(QDialog):
         if self.deck_combo.currentData() is not None:
             self._on_deck_changed(self.deck_combo.currentIndex())
 
+    def _get_float_setting(
+        self,
+        setting_name: str,
+        default_value: float | None,
+        minimum_value: float,
+        maximum_value: float,
+    ) -> float | None:
+        configured_value = self.settings.get(setting_name, default_value)
+
+        if isinstance(configured_value, bool):
+            setting_value = default_value
+        elif isinstance(configured_value, (int, float)):
+            setting_value = configured_value
+        elif isinstance(configured_value, str):
+            try:
+                setting_value = float(configured_value)
+            except ValueError:
+                setting_value = default_value
+        else:
+            setting_value = default_value
+
+        if setting_value is None:
+            return None
+
+        return max(minimum_value, min(setting_value, maximum_value))
+
     def _get_integer_setting(
         self,
         setting_name: str,
@@ -537,7 +564,8 @@ class StorytellerWindow(QDialog):
             match provider_metadata["type"]:
                 case ProviderType.BUILT_IN_PROVIDER:
                     provider: BaseProvider = provider_metadata["class"](
-                        timeout_seconds=self.request_timeout_seconds
+                        temperature=self.temperature,
+                        timeout_seconds=self.request_timeout_seconds,
                     )
                 case ProviderType.CUSTOM_OPENAI_PROVIDER:
                     api_base_url = self.settings.get("custom_openai_api_base_url")
@@ -549,6 +577,7 @@ class StorytellerWindow(QDialog):
                     provider: BaseProvider = provider_metadata["class"](
                         api_base_url,
                         api_key=self.settings.get("custom_openai_api_key"),
+                        temperature=self.temperature,
                         timeout_seconds=self.request_timeout_seconds,
                     )
 
@@ -612,7 +641,7 @@ class StorytellerWindow(QDialog):
                     self, self.settings
                 )
                 if custom_openai_provider_dialog.exec() == QDialog.DialogCode.Accepted:
-                    pass
+                    self._on_provider_changed()  # refresh
 
     def _on_deck_changed(self, _index: int = 0):
         self._field_request_id += 1
@@ -712,6 +741,7 @@ class StorytellerWindow(QDialog):
     def _on_extra_options_clicked(self):
         extra_options_dialog = ExtraOptionsDialog(self, self.settings)
         if extra_options_dialog.exec() == QDialog.DialogCode.Accepted:
+            self.temperature = self._get_float_setting("temperature", None, 0, 2)
             self.request_timeout_seconds = self._get_integer_setting(
                 "request_timeout_seconds", 90, 1, 300
             )
@@ -1072,12 +1102,14 @@ class StorytellerWindow(QDialog):
         match provider_metadata["type"]:
             case ProviderType.BUILT_IN_PROVIDER:
                 provider: BaseProvider = provider_metadata["class"](
-                    timeout_seconds=self.request_timeout_seconds
+                    temperature=self.temperature,
+                    timeout_seconds=self.request_timeout_seconds,
                 )
             case ProviderType.CUSTOM_OPENAI_PROVIDER:
                 provider: BaseProvider = provider_metadata["class"](
                     api_base_url=self.settings.get("custom_openai_api_base_url"),
                     api_key=self.settings.get("custom_openai_api_key"),
+                    temperature=self.temperature,
                     timeout_seconds=self.request_timeout_seconds,
                 )
 
@@ -1142,10 +1174,6 @@ class StorytellerWindow(QDialog):
                 "formality": self.formality_combo.currentText(),
                 "style": self.style_combo.currentText(),
                 "theme": self.theme_input.text(),
-                "request_timeout_seconds": self.request_timeout_seconds,
-                "max_output_tokens": self.max_output_tokens,
-                "max_familiar_words": self.max_familiar_words,
-                "max_learning_words": self.max_learning_words,
             }
         )
         mw.addonManager.writeConfig(__name__, self.settings)
