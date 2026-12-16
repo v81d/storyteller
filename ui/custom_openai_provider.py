@@ -3,6 +3,7 @@ from aqt.qt import (
     QDialog,
     QDialogButtonBox,
     QFormLayout,
+    QLabel,
     QLineEdit,
     Qt,
     QVBoxLayout,
@@ -21,9 +22,13 @@ class CustomOpenAiProviderDialog(QDialog):
         self.settings = settings or {}
 
         main_layout = QVBoxLayout(self)
+        main_layout.setSpacing(10)
+
+        api_form_heading = QLabel("API Configuration")
+        api_form_heading.setStyleSheet("font-weight: bold;")
+        main_layout.addWidget(api_form_heading)
 
         api_form = QFormLayout()
-        main_layout.addLayout(api_form)
 
         self.api_base_url_input = QLineEdit()
         self.api_base_url_input.setPlaceholderText("The OpenAI-compatible API base URL")
@@ -57,6 +62,8 @@ class CustomOpenAiProviderDialog(QDialog):
         self.remember_api_key_checkbox.setChecked(configured_remember_api_key)
 
         api_form.addRow(None, self.remember_api_key_checkbox)
+
+        main_layout.addLayout(api_form)
 
         control_buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
