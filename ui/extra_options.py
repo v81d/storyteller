@@ -22,6 +22,7 @@ class ExtraOptionsDialog(QDialog):
         self.settings = settings or {}
 
         main_layout = QFormLayout(self)
+        main_layout.setSpacing(10)
 
         self.request_timeout_spin = QSpinBox()
         self.request_timeout_spin.setRange(5, 300)
