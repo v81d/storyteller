@@ -53,7 +53,7 @@ class ExtraOptionsDialog(QDialog):
         self.request_timeout_spin.setRange(5, 300)
         self.request_timeout_spin.setSuffix(" seconds")
         self.request_timeout_spin.setValue(
-            self._get_integer_setting("request_timeout_spin", 90, 5, 300)
+            self._get_integer_setting("request_timeout_seconds", 90, 5, 300)
         )
         main_layout.addRow("Request Timeout:", self.request_timeout_spin)
 
@@ -62,7 +62,7 @@ class ExtraOptionsDialog(QDialog):
         self.max_tokens_spin.setSingleStep(512)
         self.max_tokens_spin.setSuffix(" tokens")
         self.max_tokens_spin.setValue(
-            self._get_integer_setting("max_tokens_spin", 16384, 512, 32768)
+            self._get_integer_setting("max_output_tokens", 16384, 512, 32768)
         )
         main_layout.addRow("Maximum Output Tokens:", self.max_tokens_spin)
 
