@@ -2,6 +2,7 @@
   "provider": "Kilo",
   "custom_openai_api_base_url": "",
   "custom_openai_api_key": "",
+  "custom_openai_remember_api_key": false,
   "model": "kilo-auto/free",
   "deck_id": null,
   "note_field": null,

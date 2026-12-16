@@ -1,4 +1,5 @@
 from aqt.qt import (
+    QCheckBox,
     QDialog,
     QDialogButtonBox,
     QFormLayout,
@@ -41,6 +42,18 @@ class CustomOpenAiProviderDialog(QDialog):
 
         main_layout.addRow("API Key:", self.api_key_input)
 
+        self.remember_api_key_checkbox = QCheckBox("Remember API key")
+        self.remember_api_key_checkbox.setToolTip(
+            "Saved API keys are stored in a plaintext file. Please keep them confidential."
+        )
+
+        configured_remember_api_key = bool(
+            self.settings.get("remember_custom_openai_api_key", False)
+        )
+        self.remember_api_key_checkbox.setChecked(configured_remember_api_key)
+
+        main_layout.addRow(None, self.remember_api_key_checkbox)
+
         control_buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
         )
@@ -72,10 +85,14 @@ class CustomOpenAiProviderDialog(QDialog):
         return max(minimum_value, min(setting_value, maximum_value))
 
     def accept(self):
+        remember_api_key = self.remember_api_key_checkbox.isChecked()
         self.settings.update(
             {
                 "custom_openai_api_base_url": self.api_base_url_input.text(),
-                "custom_openai_api_key": self.api_key_input.text(),
+                "custom_openai_api_key": self.api_key_input.text()
+                if remember_api_key
+                else "",
+                "remember_custom_openai_api_key": remember_api_key,
             }
         )
         super().accept()
