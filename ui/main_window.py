@@ -134,10 +134,8 @@ class StorytellerWindow(QDialog):
             self.provider_info_button.sizeHint().height(),
         )
         self.provider_info_button.setStyleSheet("""
-            QPushButton {
-                padding-left: 0px;
-                padding-right: 0px;
-            }
+            padding-left: 0px;
+            padding-right: 0px;
         """)
         api_layout.addWidget(self.provider_info_button)
 
