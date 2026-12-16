@@ -5,6 +5,7 @@ from aqt.qt import (
     QFormLayout,
     QLineEdit,
     Qt,
+    QVBoxLayout,
     QWidget,
 )
 
@@ -19,7 +20,10 @@ class CustomOpenAiProviderDialog(QDialog):
 
         self.settings = settings or {}
 
-        main_layout = QFormLayout(self)
+        main_layout = QVBoxLayout(self)
+
+        api_form = QFormLayout()
+        main_layout.addLayout(api_form)
 
         self.api_base_url_input = QLineEdit()
         self.api_base_url_input.setPlaceholderText("The OpenAI-compatible API base URL")
@@ -29,7 +33,7 @@ class CustomOpenAiProviderDialog(QDialog):
         ).strip()
         self.api_base_url_input.setText(configured_api_base_url)
 
-        main_layout.addRow("API Base URL:", self.api_base_url_input)
+        api_form.addRow("API Base URL:", self.api_base_url_input)
 
         self.api_key_input = QLineEdit()
         self.api_key_input.setEchoMode(QLineEdit.EchoMode.Password)
@@ -40,7 +44,7 @@ class CustomOpenAiProviderDialog(QDialog):
         configured_api_key = str(self.settings.get("custom_openai_api_key", "")).strip()
         self.api_key_input.setText(configured_api_key)
 
-        main_layout.addRow("API Key:", self.api_key_input)
+        api_form.addRow("API Key:", self.api_key_input)
 
         self.remember_api_key_checkbox = QCheckBox("Remember API key")
         self.remember_api_key_checkbox.setToolTip(
@@ -52,14 +56,14 @@ class CustomOpenAiProviderDialog(QDialog):
         )
         self.remember_api_key_checkbox.setChecked(configured_remember_api_key)
 
-        main_layout.addRow(None, self.remember_api_key_checkbox)
+        api_form.addRow(None, self.remember_api_key_checkbox)
 
         control_buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
         )
         control_buttons.accepted.connect(self.accept)
         control_buttons.rejected.connect(self.reject)
-        main_layout.addRow(control_buttons)
+        main_layout.addWidget(control_buttons)
 
     def _get_integer_setting(
         self,
