@@ -12,6 +12,7 @@ class CustomOpenAiProvider(BaseProvider):
         self,
         api_base_url: str,
         api_key: str | None = None,
+        temperature: float | None = None,
         timeout_seconds: float = 90,
     ):
         # example: "https://api.example.com/v1"
@@ -30,6 +31,7 @@ class CustomOpenAiProvider(BaseProvider):
         self.chat_completions_url = f"{normalized_url}/chat/completions"
         self.models_url = f"{normalized_url}/models"
         self.api_key = api_key
+        self.temperature = temperature
         self.timeout_seconds = timeout_seconds
 
     def generate(self, prompt: str, model: str, max_tokens: int = 16384) -> str:
@@ -64,6 +66,11 @@ class CustomOpenAiProvider(BaseProvider):
             "model": model,
             "messages": [{"role": "user", "content": prompt}],
             "max_tokens": max_tokens,
+            **(
+                {"temperature": self.temperature}
+                if self.temperature is not None
+                else {}
+            ),  # temperature if self.temperature exists
             "stream": False,
         }
         request = urllib.request.Request(
