@@ -57,7 +57,7 @@ class CustomOpenAiProviderDialog(QDialog):
         )
 
         configured_remember_api_key = bool(
-            self.settings.get("remember_custom_openai_api_key", False)
+            self.settings.get("custom_remember_openai_api_key", False)
         )
         self.remember_api_key_checkbox.setChecked(configured_remember_api_key)
 
@@ -103,7 +103,7 @@ class CustomOpenAiProviderDialog(QDialog):
                 "custom_openai_api_key": self.api_key_input.text()
                 if remember_api_key
                 else "",
-                "remember_custom_openai_api_key": remember_api_key,
+                "custom_remember_openai_api_key": remember_api_key,
             }
         )
         super().accept()
