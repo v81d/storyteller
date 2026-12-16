@@ -421,6 +421,7 @@ class StorytellerWindow(QDialog):
 
         qconnect(self.provider_combo.currentIndexChanged, self._on_provider_changed)
         qconnect(self.provider_info_button.clicked, self._on_provider_info_clicked)
+        qconnect(self.model_combo.currentTextChanged, self._update_generate_enabled)
         qconnect(self.deck_combo.currentIndexChanged, self._on_deck_changed)
         qconnect(self.field_combo.currentIndexChanged, self._on_field_changed)
         qconnect(self.extras_button.clicked, self._on_extra_options_clicked)
