@@ -4,6 +4,7 @@
   "custom_openai_api_key": "",
   "custom_openai_remember_api_key": false,
   "model": "kilo-auto/free",
+  "temperature": null,
   "deck_id": null,
   "note_field": null,
   "target_language": "",
