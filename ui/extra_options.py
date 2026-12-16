@@ -33,7 +33,11 @@ class ExtraOptionsDialog(QDialog):
 
         use_provider_default = self.settings.get("temperature") is None
 
-        self.temperature_spin.setValue(self._get_float_setting("temperature", 1, 0, 2))
+        temperature_value = self._get_float_setting("temperature", None, 0, 2)
+        self.temperature_spin.setValue(
+            temperature_value if temperature_value is not None else 1
+        )
+
         self.temperature_spin.setEnabled(not use_provider_default)
 
         self.temperature_default_checkbox = QCheckBox("Use provider default")
@@ -115,15 +119,15 @@ class ExtraOptionsDialog(QDialog):
     def _get_float_setting(
         self,
         setting_name: str,
-        default_value: float,
+        default_value: float | None,
         minimum_value: float,
         maximum_value: float,
-    ) -> float:
+    ) -> float | None:
         configured_value = self.settings.get(setting_name, default_value)
 
         if isinstance(configured_value, bool):
             setting_value = default_value
-        elif isinstance(configured_value, int) or isinstance(configured_value, float):
+        elif isinstance(configured_value, (int, float)):
             setting_value = configured_value
         elif isinstance(configured_value, str):
             try:
@@ -132,6 +136,9 @@ class ExtraOptionsDialog(QDialog):
                 setting_value = default_value
         else:
             setting_value = default_value
+
+        if setting_value is None:
+            return None
 
         return max(minimum_value, min(setting_value, maximum_value))
 
