@@ -613,9 +613,11 @@ class StorytellerWindow(QDialog):
             if request_id == self._model_request_id:
                 self.status_label.setText(f"Failed to get provider models: {error}")
 
-            # since no models were loaded, fall back to the user's saved model text
-            configured_model = str(self.settings.get("model", ""))
-            self.model_combo.setCurrentText(configured_model)
+                self.model_combo.setEnabled(True)
+
+                # since no models were loaded, fall back to the user's saved model text
+                configured_model = str(self.settings.get("model", ""))
+                self.model_combo.setCurrentText(configured_model)
 
             self._update_generate_enabled()
 
