@@ -6,6 +6,7 @@ from aqt.operations import QueryOp
 from aqt.qt import (
     QAbstractItemView,
     QComboBox,
+    QDesktopServices,
     QDialog,
     QFormLayout,
     QHBoxLayout,
@@ -16,6 +17,7 @@ from aqt.qt import (
     QPlainTextEdit,
     QPushButton,
     QScrollArea,
+    QSizePolicy,
     QSpinBox,
     QSplitter,
     Qt,
@@ -23,21 +25,25 @@ from aqt.qt import (
     QTableWidgetItem,
     QTabWidget,
     QTimer,
+    QUrl,
     QVBoxLayout,
     QWidget,
     qconnect,
 )
 
 from ..core.deck_reader import (
+    VocabularySortMode,
     assess_deck_vocabulary,
     get_deck_dictionary_entries,
     get_deck_fields,
 )
 from ..core.difficulty import FamiliarityCategory, FamiliarityEstimate
 from ..core.generator import generate_reading_passage
-from ..providers import PROVIDERS
+from ..providers import PROVIDERS, ProviderType
 from ..providers.base import BaseProvider
+from .custom_openai_provider import CustomOpenAiProviderDialog
 from .dictionary_popup import DictionaryPopup
+from .extra_options import ExtraOptionsDialog
 
 
 class StorytellerWindow(QDialog):
@@ -54,6 +60,7 @@ class StorytellerWindow(QDialog):
         self.settings = settings or {}
         self.provider_name = str(self.settings.get("provider", ""))
         self.configured_note_field = str(self.settings.get("note_field") or "").strip()
+        self.temperature = self._get_float_setting("temperature", None, 0, 2)
         self.request_timeout_seconds = self._get_integer_setting(
             "request_timeout_seconds", 90, 1, 300
         )
@@ -117,10 +124,35 @@ class StorytellerWindow(QDialog):
 
         api_layout.addWidget(self.provider_combo, 1)
 
+        self.provider_info_button = QPushButton("⋯")
+        self.provider_info_button.setToolTip("Provider info")
+        self.provider_info_button.setSizePolicy(
+            QSizePolicy.Policy.Fixed,
+            QSizePolicy.Policy.Preferred,
+        )
+        self.provider_info_button.setFixedSize(
+            self.provider_info_button.sizeHint().height(),
+            self.provider_info_button.sizeHint().height(),
+        )
+        self.provider_info_button.setStyleSheet("""
+            padding-left: 0px;
+            padding-right: 0px;
+        """)
+        api_layout.addWidget(self.provider_info_button)
+
         api_layout.addWidget(QLabel("Model:"))
+
         self.model_combo = QComboBox()
+        self.model_combo.setEditable(True)
+        self.model_combo.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
         self.model_combo.addItem("Choose a model...", None)
         self.model_combo.setEnabled(False)
+
+        model_completer = self.model_combo.completer()
+        if model_completer is not None:
+            model_completer.setFilterMode(Qt.MatchFlag.MatchContains)
+            model_completer.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
+
         api_layout.addWidget(self.model_combo, 1)
 
         settings_layout.addLayout(api_layout)
@@ -183,7 +215,7 @@ class StorytellerWindow(QDialog):
         generation_layout.addWidget(self.target_language_combo, 1)
 
         generation_layout.addWidget(QLabel("CEFR Level:"))
-        self.cefr_level_combo = QComboBox(self)
+        self.cefr_level_combo = QComboBox()
         self.cefr_level_combo.addItems(["A1", "A2", "B1", "B2", "C1", "C2"])
         configured_cefr_level = str(self.settings.get("cefr_level", "A2"))
         configured_cefr_index = self.cefr_level_combo.findText(configured_cefr_level)
@@ -194,13 +226,31 @@ class StorytellerWindow(QDialog):
         generation_layout.addWidget(self.cefr_level_combo, 1)
 
         generation_layout.addWidget(QLabel("Length:"))
-        self.passage_length_input = QSpinBox(self)
+        self.passage_length_input = QSpinBox()
         self.passage_length_input.setRange(50, 1200)
         self.passage_length_input.setSuffix(" words")
         self.passage_length_input.setValue(
             self._get_integer_setting("passage_length_words", 200, 50, 1200)
         )
         generation_layout.addWidget(self.passage_length_input, 1)
+
+        self.extras_button = QPushButton("⋯")
+        self.extras_button.setToolTip("Extra options")
+        self.extras_button.setSizePolicy(
+            QSizePolicy.Policy.Fixed,
+            QSizePolicy.Policy.Preferred,
+        )
+        self.extras_button.setFixedSize(
+            self.extras_button.sizeHint().height(),
+            self.extras_button.sizeHint().height(),
+        )
+        self.extras_button.setStyleSheet("""
+            QPushButton {
+                padding-left: 0px;
+                padding-right: 0px;
+            }
+        """)
+        generation_layout.addWidget(self.extras_button)
 
         settings_layout.addLayout(generation_layout)
 
@@ -370,8 +420,11 @@ class StorytellerWindow(QDialog):
         self._on_provider_changed()  # get models once on init
 
         qconnect(self.provider_combo.currentIndexChanged, self._on_provider_changed)
+        qconnect(self.provider_info_button.clicked, self._on_provider_info_clicked)
+        qconnect(self.model_combo.currentTextChanged, self._update_generate_enabled)
         qconnect(self.deck_combo.currentIndexChanged, self._on_deck_changed)
         qconnect(self.field_combo.currentIndexChanged, self._on_field_changed)
+        qconnect(self.extras_button.clicked, self._on_extra_options_clicked)
         qconnect(self.preview_button.clicked, self._on_preview_clicked)
         qconnect(self.generate_button.clicked, self._on_generate_clicked)
         qconnect(
@@ -389,6 +442,32 @@ class StorytellerWindow(QDialog):
 
         if self.deck_combo.currentData() is not None:
             self._on_deck_changed(self.deck_combo.currentIndex())
+
+    def _get_float_setting(
+        self,
+        setting_name: str,
+        default_value: float | None,
+        minimum_value: float,
+        maximum_value: float,
+    ) -> float | None:
+        configured_value = self.settings.get(setting_name, default_value)
+
+        if isinstance(configured_value, bool):
+            setting_value = default_value
+        elif isinstance(configured_value, (int, float)):
+            setting_value = configured_value
+        elif isinstance(configured_value, str):
+            try:
+                setting_value = float(configured_value)
+            except ValueError:
+                setting_value = default_value
+        else:
+            setting_value = default_value
+
+        if setting_value is None:
+            return None
+
+        return max(minimum_value, min(setting_value, maximum_value))
 
     def _get_integer_setting(
         self,
@@ -481,9 +560,28 @@ class StorytellerWindow(QDialog):
         self.status_label.setText("Getting available models...")
 
         def load_models(_collection: Collection) -> list[str]:
-            provider: BaseProvider = PROVIDERS[selected_provider_name](
-                timeout_seconds=self.request_timeout_seconds
-            )
+            provider_metadata = PROVIDERS[selected_provider_name]
+
+            match provider_metadata["type"]:
+                case ProviderType.BUILT_IN_PROVIDER:
+                    provider: BaseProvider = provider_metadata["class"](
+                        temperature=self.temperature,
+                        timeout_seconds=self.request_timeout_seconds,
+                    )
+                case ProviderType.CUSTOM_OPENAI_PROVIDER:
+                    api_base_url = self.settings.get("custom_openai_api_base_url")
+                    if not api_base_url:
+                        raise ValueError(
+                            "No custom OpenAI-compatible provider has been configured yet."
+                        )
+
+                    provider: BaseProvider = provider_metadata["class"](
+                        api_base_url,
+                        api_key=self.settings.get("custom_openai_api_key"),
+                        temperature=self.temperature,
+                        timeout_seconds=self.request_timeout_seconds,
+                    )
+
             return provider.get_models()
 
         def show_models(models: list[str]):
@@ -495,23 +593,34 @@ class StorytellerWindow(QDialog):
 
             self.model_combo.clear()
             self.model_combo.addItems(models)
-            self.model_combo.setEnabled(bool(models))
+            self.model_combo.setEnabled(True)
 
             configured_model = str(self.settings.get("model", ""))
-
             if configured_model:
                 model_index = self.model_combo.findText(configured_model)
                 if model_index >= 0:
                     self.model_combo.setCurrentIndex(model_index)
+                else:
+                    self.model_combo.setCurrentText(configured_model)
 
             if models:
                 self.status_label.setText("Choose the model used for generation.")
             else:
-                self.status_label.setText("This provider has no available models.")
+                self.status_label.setText("This provider reported no available models.")
+
+            self._update_generate_enabled()
 
         def show_error(error: Exception):
             if request_id == self._model_request_id:
                 self.status_label.setText(f"Failed to get provider models: {error}")
+
+                self.model_combo.setEnabled(True)
+
+                # since no models were loaded, fall back to the user's saved model text
+                configured_model = str(self.settings.get("model", ""))
+                self.model_combo.setCurrentText(configured_model)
+
+            self._update_generate_enabled()
 
         (
             QueryOp(parent=self, op=load_models, success=show_models)
@@ -520,6 +629,22 @@ class StorytellerWindow(QDialog):
             .with_progress("Loading models...")
             .run_in_background()
         )
+
+    def _on_provider_info_clicked(self):
+        provider_metadata = PROVIDERS[self.provider_name]
+        match provider_metadata["type"]:
+            case ProviderType.BUILT_IN_PROVIDER:
+                # built-in providers should just open the provider homepage
+                url = provider_metadata["homepage"]
+                if url:
+                    QDesktopServices.openUrl(QUrl(url))
+            case ProviderType.CUSTOM_OPENAI_PROVIDER:
+                # custom providers should open provider config dialog
+                custom_openai_provider_dialog = CustomOpenAiProviderDialog(
+                    self, self.settings
+                )
+                if custom_openai_provider_dialog.exec() == QDialog.DialogCode.Accepted:
+                    self._on_provider_changed()  # refresh
 
     def _on_deck_changed(self, _index: int = 0):
         self._field_request_id += 1
@@ -615,6 +740,24 @@ class StorytellerWindow(QDialog):
 
         self._update_preview_enabled()
         self._update_generate_enabled()
+
+    def _on_extra_options_clicked(self):
+        extra_options_dialog = ExtraOptionsDialog(self, self.settings)
+        if extra_options_dialog.exec() == QDialog.DialogCode.Accepted:
+            self.temperature = self._get_float_setting("temperature", None, 0, 2)
+            self.request_timeout_seconds = self._get_integer_setting(
+                "request_timeout_seconds", 90, 1, 300
+            )
+            self.max_output_tokens = self._get_integer_setting(
+                "max_output_tokens", 16384, 1, 16384
+            )
+            self.max_familiar_words = self._get_integer_setting(
+                "max_familiar_words", 80, 0, 200
+            )
+            self.max_learning_words = self._get_integer_setting(
+                "max_learning_words", 40, 0, 200
+            )
+            self._save_settings()
 
     def _update_generate_enabled(self, _value: str = ""):
         can_generate = (
@@ -810,6 +953,18 @@ class StorytellerWindow(QDialog):
         deck_id = self._get_selected_deck_id()
         field_name = self.field_combo.currentData()
 
+        try:
+            vocabulary_sort_mode = VocabularySortMode(
+                str(
+                    self.settings.get(
+                        "vocabulary_sort_mode",
+                        VocabularySortMode.RANDOM.value,
+                    )
+                ).strip()
+            )
+        except:
+            vocabulary_sort_mode = VocabularySortMode.RANDOM
+
         if deck_id is None or field_name is None:
             return
 
@@ -832,7 +987,9 @@ class StorytellerWindow(QDialog):
         def analyze_vocabulary(
             collection: Collection,
         ) -> dict[str, FamiliarityEstimate]:
-            return assess_deck_vocabulary(collection, deck_id, field_name)
+            return assess_deck_vocabulary(
+                collection, deck_id, field_name, vocabulary_sort_mode
+            )
 
         def show_vocabulary(
             assessments: dict[str, FamiliarityEstimate],
@@ -913,6 +1070,7 @@ class StorytellerWindow(QDialog):
             )
             return
 
+        # preserves order given by preview
         familiar_words = [
             vocabulary_word
             for vocabulary_word, estimate in assessments.items()
@@ -923,6 +1081,7 @@ class StorytellerWindow(QDialog):
             for vocabulary_word, estimate in assessments.items()
             if estimate.category == FamiliarityCategory.LEARNING
         ]
+
         selected_cefr_level = self.cefr_level_combo.currentText()
         selected_passage_length = self.passage_length_input.value()
         selected_formality = self.formality_combo.currentText()
@@ -941,9 +1100,22 @@ class StorytellerWindow(QDialog):
         self._clear_dictionary()
         self.status_label.setText("Generating the reading passage...")
 
-        provider: BaseProvider = PROVIDERS[self.provider_name](
-            timeout_seconds=self.request_timeout_seconds
-        )
+        provider_metadata = PROVIDERS[self.provider_name]
+
+        match provider_metadata["type"]:
+            case ProviderType.BUILT_IN_PROVIDER:
+                provider: BaseProvider = provider_metadata["class"](
+                    temperature=self.temperature,
+                    timeout_seconds=self.request_timeout_seconds,
+                )
+            case ProviderType.CUSTOM_OPENAI_PROVIDER:
+                provider: BaseProvider = provider_metadata["class"](
+                    api_base_url=self.settings.get("custom_openai_api_base_url"),
+                    api_key=self.settings.get("custom_openai_api_key"),
+                    temperature=self.temperature,
+                    timeout_seconds=self.request_timeout_seconds,
+                )
+
         selected_model = self.model_combo.currentText()
 
         def request_passage(_collection: Collection) -> str:

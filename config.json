@@ -1,6 +1,9 @@
 {
   "provider": "Kilo",
+  "custom_openai_api_base_url": "",
+  "custom_openai_api_key": "",
   "model": "kilo-auto/free",
+  "temperature": null,
   "deck_id": null,
   "note_field": null,
   "target_language": "",
@@ -12,5 +15,6 @@
   "request_timeout_seconds": 90,
   "max_output_tokens": 16384,
   "max_familiar_words": 80,
-  "max_learning_words": 40
+  "max_learning_words": 40,
+  "vocabulary_sort_mode": "Random"
 }

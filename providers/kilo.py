@@ -13,8 +13,10 @@ class KiloProvider(BaseProvider):
 
     def __init__(
         self,
+        temperature: float | None = None,
         timeout_seconds: float = 90,
     ):
+        self.temperature = temperature
         self.timeout_seconds = timeout_seconds
 
     def generate(self, prompt: str, model: str, max_tokens: int = 16384) -> str:
@@ -46,6 +48,11 @@ class KiloProvider(BaseProvider):
             "messages": [{"role": "user", "content": prompt}],
             "max_tokens": max_tokens,
             "reasoning_effort": self.DEFAULT_REASONING_EFFORT,
+            **(
+                {"temperature": self.temperature}
+                if self.temperature is not None
+                else {}
+            ),  # temperature if self.temperature exists
             "stream": False,
         }
         request = urllib.request.Request(
